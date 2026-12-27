@@ -50,16 +50,18 @@
 <text x="90" y="899" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Retida (não pagar ainda)</text>
 <circle cx="76" cy="922" r="3" fill="#5b6475"/>
 <text x="90" y="928" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Corrigir os dados ou apagar</text>
-<path d="M670 585 C610.0 585 610.0 596.5 550 596.5" fill="none" stroke="#26408f" stroke-width="3" opacity="0.55"/>
-<rect x="50" y="520" width="500" height="153" rx="10" fill="#fff" stroke="#d9dee8"/>
+<path d="M670 585 C610.0 585 610.0 611.0 550 611.0" fill="none" stroke="#26408f" stroke-width="3" opacity="0.55"/>
+<rect x="50" y="520" width="500" height="182" rx="10" fill="#fff" stroke="#d9dee8"/>
 <rect x="50" y="534" width="5" height="30" fill="#26408f"/>
 <text x="72" y="557" font-size="20" fill="#1a2130" font-weight="600" text-anchor="start">5. É paga</text>
 <circle cx="76" cy="584" r="3" fill="#5b6475"/>
 <text x="90" y="590" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Pagas no banco, fora da aplicação</text>
 <circle cx="76" cy="613" r="3" fill="#5b6475"/>
-<text x="90" y="619" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Marcas como paga: fica no registo</text>
+<text x="90" y="619" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Marcas como paga, com a data</text>
 <circle cx="76" cy="642" r="3" fill="#5b6475"/>
-<text x="90" y="648" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">O IBAN fica como «conhecido» (passo 3)</text>
+<text x="90" y="648" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Entra nos custos: mês, semana, categoria</text>
+<circle cx="76" cy="671" r="3" fill="#5b6475"/>
+<text x="90" y="677" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">O IBAN fica como «conhecido» (passo 3)</text>
 <path d="M670 585 C610.0 585 610.0 250.0 550 250.0" fill="none" stroke="#26408f" stroke-width="3" opacity="0.55"/>
 <rect x="50" y="130" width="500" height="240" rx="10" fill="#fff" stroke="#d9dee8"/>
 <rect x="50" y="144" width="5" height="30" fill="#26408f"/>
@@ -79,8 +81,8 @@
 <path d="M800 645 L800 940" stroke="#a32018" stroke-width="3" opacity="0.55" fill="none"/>
 <rect x="590" y="940" width="420" height="108" rx="10" fill="#fff" stroke="#d9dee8"/>
 <text x="800" y="974" font-size="20" fill="#1a2130" font-weight="600" text-anchor="middle">Sai sem cifra, se o pedires</text>
-<text x="800" y="1003" font-size="17" fill="#1a2130" font-weight="400" text-anchor="middle">«Copiar para o Excel» põe a lista</text>
-<text x="800" y="1028" font-size="17" fill="#1a2130" font-weight="400" text-anchor="middle">em texto legível</text>
+<text x="800" y="1003" font-size="17" fill="#1a2130" font-weight="400" text-anchor="middle">«Copiar para o Excel» e exportar</text>
+<text x="800" y="1028" font-size="17" fill="#1a2130" font-weight="400" text-anchor="middle">custos para Excel ou Power BI</text>
 <rect x="670" y="523" width="260" height="124" rx="62" fill="#26408f"/>
 <text x="800" y="581" font-size="26" fill="#fff" font-weight="600" text-anchor="middle">A tua fatura</text>
 <text x="800" y="613" font-size="17" fill="#fff" font-weight="400" text-anchor="middle">no verificador</text>

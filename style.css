@@ -118,6 +118,7 @@ button.primary {
   color: #fff;
 }
 button.sm {
+  white-space: nowrap;
   padding: 6px 12px;
 }
 button.plain {
@@ -423,4 +424,102 @@ mark.amb {
 .note.warn {
   background: var(--ambbg);
   color: var(--amb);
+}
+.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.unit [aria-pressed='true'] {
+  background: var(--accbg);
+  border-color: var(--acc);
+  color: var(--acc);
+}
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.tile {
+  flex: 1 1 200px;
+  padding: 14px 18px;
+  text-align: left;
+}
+.tile > * {
+  display: block;
+}
+.tile b {
+  margin: 4px 0;
+  font-size: 22px;
+}
+.tile[aria-expanded='true'] {
+  border-color: var(--acc);
+}
+.chart {
+  display: flex;
+  margin-top: 12px;
+  overflow-x: auto;
+}
+.chart .col > span:last-child {
+  width: 100%;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+.chart .col > span:first-child {
+  margin-bottom: 4px;
+}
+.chart .col {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 46px;
+  min-height: 170px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  white-space: nowrap;
+}
+.chart .col:hover {
+  background: var(--bg);
+}
+.chart i {
+  width: 60%;
+  max-width: 44px;
+  border-radius: 4px 4px 0 0;
+  background: #9dadd6;
+}
+.chart .on i {
+  background: var(--acc);
+}
+.chart .on .small {
+  color: var(--fg);
+  font-weight: 600;
+}
+.share {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.share i {
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background: var(--acc);
+}
+.payday {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+}
+input[type='date'] {
+  width: auto;
+}
+#drill .tablebox {
+  margin-top: 8px;
+}
+.note .actions {
+  flex-wrap: wrap;
 }

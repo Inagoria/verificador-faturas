@@ -108,7 +108,7 @@ const SECRET = require('vm').runInNewContext(
     await sees('Palavra-passe errada');
     await unlock(PASS);
     await data();
-    await sees('8 faturas guardadas');
+    await sees('9 faturas guardadas');
 
     /* alterações continuam cifradas, no browser e no ficheiro */
     const before = await file();
@@ -165,7 +165,7 @@ const SECRET = require('vm').runInNewContext(
     assert.strictEqual(await file(), good);
     await page.fill('#pw-file', PASS);
     await act('file-unlock');
-    await sees('8 faturas guardadas');
+    await sees('9 faturas guardadas');
     await unreadable('depois de abrir o ficheiro');
 
     /* cópia cifrada num browser sem palavra-passe: pede-a e fica cifrado */

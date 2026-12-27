@@ -25,7 +25,11 @@ let storageProblem = '';
 let ui = {
   step: 'add',
   sub: 'file',
-  open: { add: true, check: true, pay: false, data: false },
+  open: { add: true, check: true, pay: false, costs: false, data: false },
+  unit: 'month',
+  period: '',
+  drill: '',
+  payDate: '',
   q: '',
   field: 'all',
   sort: 'alert',
@@ -142,7 +146,7 @@ function forget() {
   undo = null;
   vault = oldVault = null;
   Object.assign(ui, { paste: '', file: null, fileName: '', map: {}, report: null, one: {}, recent: [], edit: {} });
-  Object.assign(ui, { editing: null, copyText: '', note: null, q: '', restoring: null });
+  Object.assign(ui, { editing: null, copyText: '', note: null, q: '', restoring: null, drill: '' });
 }
 function lock() {
   forget();
@@ -260,7 +264,7 @@ const dataFileHost = {
 const by = (s) => store.items.filter((x) => x.status === s);
 const nextId = () => store.items.reduce((m, x) => Math.max(m, x.id), 0) + 1;
 
-const setStatus = (ids, status, message) => {
+const setStatus = (ids, status, message, paidOn) => {
   const set = new Set(ids);
   let stamp = Date.now();
   change(
@@ -270,13 +274,54 @@ const setStatus = (ids, status, message) => {
         : Object.assign({}, x, {
             status,
             okAt: status === 'ready' ? stamp++ : status === 'paid' ? x.okAt || stamp++ : 0,
-            paidOn: status === 'paid' ? today() : ''
+            paidOn: status === 'paid' ? paidOn || today() : ''
           })
     ),
     message
   );
 };
+/* ---- Categorias: uma por fornecedor, copiada para cada fatura dele ---- */
+const CATEGORIES = [
+  'Água e energia',
+  'Comunicações',
+  'Informática',
+  'Limpeza',
+  'Material de escritório',
+  'Publicidade',
+  'Rendas',
+  'Serviços',
+  'Transportes'
+];
+const categories = () =>
+  [...new Set(CATEGORIES.concat(store.items.map((x) => x.g || '')))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
+function inherit(records) {
+  const known = [];
+  for (const x of store.items) if (x.g && !known.some((o) => C.sameSupplier(o, x))) known.push(x);
+  return records.map((r) => {
+    const o = known.find((y) => C.sameSupplier(y, r));
+    return o ? Object.assign({}, r, { g: o.g }) : r;
+  });
+}
+function setCategory(id, text) {
+  const x = item(id);
+  const typed = text.trim().replace(/\s+/g, ' ').slice(0, 60);
+  /* «limpeza» e «Limpeza» são a mesma. */
+  const g = categories().find((k) => C.key(k) === C.key(typed)) || typed;
+  if (!x || g === (x.g || '')) return;
+  change(
+    store.items.map((o) => {
+      if (o !== x && !C.sameSupplier(o, x)) return o;
+      const next = Object.assign({}, o, { g });
+      if (!g) delete next.g;
+      return next;
+    })
+  );
+}
+/* Data de pagamento: existe, não é futura nem um ano a meio de ser escrito. */
+const payable = (s) => !!C.parseDate(s) && s >= '2000-01-01' && s <= today();
+
 function append(records) {
+  records = inherit(records);
   let id = nextId();
   const fresh = records.map((r) => Object.assign({}, r, { id: id++, status: 'new', okAt: 0, paidOn: '' }));
   change(
@@ -288,6 +333,7 @@ function append(records) {
 /* Faturas pagas antes de usares a aplicação: ensinam os IBAN conhecidos. A data da fatura faz de ordem,
    para valer o IBAN mais recente e nunca passar à frente do que confirmaste aqui. */
 function appendHistory(records) {
+  records = inherit(records);
   let id = nextId();
   const old = records.map((r) =>
     Object.assign({}, r, { id: id++, status: 'paid', okAt: Math.min(Date.parse(r.d) || 1, Date.now() - 1), paidOn: '' })

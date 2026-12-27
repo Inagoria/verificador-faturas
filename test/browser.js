@@ -171,7 +171,7 @@ const url = require('url').pathToFileURL(path.join(__dirname, '..', 'index.html'
   assert(t.includes('✓ Sem alertas') && t.includes('IBAN diferente') && !t.includes('Fornecedor novo'), t);
   if (!(await p.locator('[data-arg="pay:paid"]').count())) await act('toggle', 'pay');
   await act('go', 'pay:paid');
-  assert((await main()).includes('Antes da aplicação'));
+  assert((await main()).includes('conta a da fatura'));
   if (!(await p.locator('[data-arg="data:backup"]').count())) await act('toggle', 'data');
   await act('go', 'data:backup');
   await act('wipe');

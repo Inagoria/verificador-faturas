@@ -29,6 +29,15 @@ const SECTIONS = [
       ['paid', 'Registo de pagas']
     ]
   ],
+  [
+    'costs',
+    'Custos',
+    [
+      ['summary', 'Resumo'],
+      ['bysup', 'Por fornecedor'],
+      ['bycat', 'Por categoria']
+    ]
+  ],
   ['data', 'Os meus dados', [['backup', 'Palavra-passe e cópias']]]
 ];
 const TITLES = {
@@ -41,6 +50,12 @@ const TITLES = {
   ready: ['Pronto a pagar', 'Só chega aqui o que validaste. Depois de pagares, marca como paga.'],
   held: ['Retidas', 'Não pagar até esclareceres. Podes voltar a verificá-las.'],
   paid: ['Registo de pagas', 'O que já pagaste. É com isto que as faturas novas são comparadas.'],
+  summary: ['Custos', 'O que foi pago e o que falta pagar, por mês ou por semana.'],
+  bysup: [
+    'Custos por fornecedor',
+    'Para quem foi o dinheiro. Dá uma categoria a cada fornecedor: vale para todas as faturas dele.'
+  ],
+  bycat: ['Custos por categoria', 'Em que foi gasto o dinheiro.'],
   backup: ['Palavra-passe e cópias', 'Onde ficam as faturas e como não as perder.']
 };
 
@@ -96,7 +111,7 @@ const empty = (text) => '<div class="card mut">' + text + '</div>';
 function side() {
   const pending = by('new'),
     ready = by('ready');
-  const counts = { add: '', check: pending.length || '', pay: ready.length || '', data: '' };
+  const counts = { add: '', check: pending.length || '', pay: ready.length || '', costs: '', data: '' };
   const flagged = pending.filter((x) => level(x)).sort(SORTS.alert);
   let h =
     '<div class="brand"><strong>Verificador de faturas</strong><span class="mut small">' +
@@ -688,7 +703,18 @@ function payView() {
           ? cell(x, 'i')
           : ui.sub === 'held'
             ? '<span class="' + tone(x) + '">' + esc(alertText(x)) + '</span>'
-            : esc(C.showDate(x.paidOn) || 'Antes da aplicação')) +
+            : '<input type="date" id="paid-' +
+              x.id +
+              '" data-paid="' +
+              x.id +
+              '" value="' +
+              esc(x.paidOn) +
+              '" max="' +
+              today() +
+              '" aria-label="Data de pagamento de ' +
+              esc(who(x) + ' ' + x.t) +
+              '">' +
+              (x.paidOn ? '' : '<span class="mut small">Sem data: conta a da fatura</span>')) +
         '</td><td><div class="actions">' +
         (ui.sub === 'ready' ? btn('pay', 'Marcar como paga', 'sm', x.id) : '') +
         btn('back', ui.sub === 'paid' ? 'Desfazer pagamento' : 'Voltar a verificar', 'sm', x.id) +
@@ -701,6 +727,13 @@ function payView() {
     ' · ' +
     C.euros(list.reduce((s, x) => s + (x.c || 0), 0)) +
     '</strong><span class="bar">' +
+    (ui.sub === 'ready'
+      ? '<label class="payday">Data de pagamento <input type="date" id="paydate" value="' +
+        esc(ui.payDate || today()) +
+        '" max="' +
+        today() +
+        '"></label>'
+      : '') +
     btn('copy-list', 'Copiar para o Excel') +
     (ui.sub === 'ready'
       ? btn('pay-all', 'Marcar ' + (list.length === 1 ? '1 como paga' : 'as ' + list.length + ' como pagas'), 'primary')
@@ -712,6 +745,231 @@ const copyBox = () =>
   ui.copyText
     ? '<textarea id="copybox" rows="6" readonly aria-label="Texto para copiar">' + esc(ui.copyText) + '</textarea>'
     : '';
+
+/* ---- Custos ---- */
+const Costs = window.Costs;
+/* O período escolhido; se ainda não há escolha, o atual ou o último com faturas. */
+function latestPeriod() {
+  const now = Costs.period(today(), ui.unit);
+  const all = store.items.map((x) => Costs.period(Costs.when(x), ui.unit)).filter(Boolean);
+  return !all.length || all.includes(now) ? now : all.sort().pop();
+}
+const costPeriod = () => ui.period || latestPeriod();
+const categoryOptions = () =>
+  categories()
+    .map((g) => '<option value="' + esc(g) + '"></option>')
+    .join('');
+const percent = (r) => (r * 100).toFixed(r && r < 0.1 ? 1 : 0).replace('.', ',') + '%';
+const upper = (s) => s[0].toUpperCase() + s.slice(1);
+
+function periodBar(at) {
+  const unit = (id, label) =>
+    '<button type="button" data-act="unit" data-arg="' + id + '" aria-pressed="' + (ui.unit === id) + '">' + label + '</button>';
+  return (
+    '<div class="bar between"><span class="actions unit">' +
+    unit('month', 'Mês') +
+    unit('week', 'Semana') +
+    '</span><strong>' +
+    upper(Costs.label(at, ui.unit)) +
+    '</strong><span class="actions">' +
+    btn('period', 'Anterior', '', Costs.shift(at, ui.unit, -1)) +
+    btn('period', 'Seguinte', '', Costs.shift(at, ui.unit, 1)) +
+    '</span></div>'
+  );
+}
+function chart(at) {
+  const n = 6,
+    last = latestPeriod();
+  const end = at > last || at < Costs.shift(last, ui.unit, 1 - n) ? at : last;
+  const bars = Costs.series(store.items, ui.unit, end, n);
+  const top = Math.max(1, ...bars.map((b) => b.paid));
+  return (
+    '<section class="card"><h2>Pago por ' +
+    (ui.unit === 'month' ? 'mês' : 'semana') +
+    '</h2><div class="chart">' +
+    bars
+      .map((b) => {
+        const text = upper(Costs.label(b.start, ui.unit)) + ': ' + C.euros(b.paid);
+        return (
+          '<button type="button" data-act="period" data-arg="' +
+          b.start +
+          '" class="col' +
+          (b.start === at ? ' on" aria-current="true' : '') +
+          '" title="' +
+          text +
+          '" aria-label="' +
+          text +
+          '"><span class="small">' +
+          (b.paid ? C.euros(b.paid).replace(/,\d\d/, '') : '–') +
+          '</span><i style="height:' +
+          Math.round((Math.max(0, b.paid) / top) * 110) +
+          'px"></i><span class="small mut">' +
+          Costs.short(b.start, ui.unit) +
+          '</span></button>'
+        );
+      })
+      .join('') +
+    '</div></section>'
+  );
+}
+/* Contra o período anterior; se este ainda decorre, di-lo, porque a comparação engana. */
+function compared(at, paid) {
+  const before = Costs.total(Costs.split(Costs.within(store.items, ui.unit, Costs.shift(at, ui.unit, -1))).paid);
+  const running = Costs.period(today(), ui.unit) === at ? ' Período ainda a decorrer.' : '';
+  if (!before) return 'Sem pagamentos no período anterior.' + running;
+  const diff = paid - before;
+  return (
+    (diff === 0 ? 'Igual ao' : C.euros(Math.abs(diff)) + (diff > 0 ? ' a mais' : ' a menos') + ' do que no') +
+    ' período anterior (' +
+    C.euros(before) +
+    ').' +
+    running
+  );
+}
+function drillView(list) {
+  if (!ui.drill) return '';
+  const [kind, value] = [ui.drill.slice(0, 2), ui.drill.slice(3)];
+  const first = kind === 'fo' ? item(+value) : null;
+  const picked =
+    kind === 'es'
+      ? Costs.split(list)[value]
+      : kind === 'ca'
+        ? list.filter((x) => (x.g || Costs.NONE) === value)
+        : first
+          ? (Costs.groups(list, 'supplier').find((g) => g.items.includes(first)) || { items: [] }).items
+          : [];
+  if (!picked.length) return '';
+  const title = kind === 'es' ? { paid: 'Pago', open: 'Por pagar', held: 'Retido' }[value] : first ? who(first) : value;
+  return (
+    '<section id="drill"><h2>' +
+    esc(title) +
+    ': ' +
+    many(picked.length, 'fatura', 'faturas') +
+    '</h2><div class="tablebox"><table class="wide"><thead><tr><th>Fornecedor</th><th>Fatura</th><th>Data da fatura</th><th class="num">Valor</th><th>Estado</th><th>Paga em</th></tr></thead><tbody>' +
+    picked
+      .slice()
+      .sort((a, b) => (b.c || 0) - (a.c || 0))
+      .map(
+        (x) =>
+          '<tr><th scope="row">' +
+          esc(who(x)) +
+          '</th><td>' +
+          cell(x, 't') +
+          '</td><td class="nw">' +
+          cell(x, 'd') +
+          '</td><td class="num">' +
+          cell(x, 'c') +
+          '</td><td>' +
+          Costs.STATUS[x.status] +
+          '</td><td class="nw">' +
+          (x.status !== 'paid' ? '—' : Costs.guessed(x) ? 'Sem data: usei a da fatura' : esc(C.showDate(x.paidOn))) +
+          '</td></tr>'
+      )
+      .join('') +
+    '</tbody></table></div></section>'
+  );
+}
+function summaryView(at, list) {
+  const s = Costs.split(list);
+  const tile = (id, name, note) =>
+    '<button type="button" class="tile" data-act="drill" data-arg="es:' +
+    id +
+    '" aria-expanded="' +
+    (ui.drill === 'es:' + id) +
+    '"' +
+    (s[id].length ? '' : ' disabled') +
+    '><span>' +
+    name +
+    '</span><b>' +
+    C.euros(Costs.total(s[id])) +
+    '</b><span class="mut small">' +
+    note +
+    '</span></button>';
+  const waiting = s.open.filter((x) => x.status === 'new').length;
+  const owed = store.items.filter((x) => x.status === 'ready' || x.status === 'new');
+  const undated = store.items.filter((x) => !Costs.when(x)).length;
+  const worthless = list.filter((x) => x.c === null).length;
+  let h =
+    '<div class="tiles">' +
+    tile('paid', 'Pago', many(s.paid.length, 'fatura', 'faturas')) +
+    tile('open', 'Por pagar', many(s.open.length, 'fatura', 'faturas') + (waiting ? ', ' + waiting + ' por verificar' : '')) +
+    tile('held', 'Retido', many(s.held.length, 'fatura', 'faturas')) +
+    '</div><p class="mut">' +
+    compared(at, Costs.total(s.paid)) +
+    '</p>' +
+    drillView(list) +
+    chart(at);
+  h +=
+    '<div class="card"><h2>Exportar para Excel ou Power BI</h2><p class="mut">Um ficheiro .xlsx com todas as faturas, de todos os períodos: uma linha por fatura, com categoria, estado, mês e semana. Vai sem IBAN e <strong>sem cifra</strong>.</p><p class="bar">' +
+    (inClaude
+      ? '<span class="mut">Só funciona com a aplicação aberta fora do Claude.</span>'
+      : btn('export-xlsx', 'Exportar ' + many(store.items.length, 'fatura', 'faturas'), 'primary')) +
+    '</p></div>';
+  h +=
+    '<p class="mut small">O que foi pago conta na data de pagamento; o que falta pagar, na data da fatura. Ao todo, em todos os períodos, faltam pagar ' +
+    C.euros(Costs.total(owed)) +
+    '.' +
+    (undated ? ' ' + many(undated, 'fatura sem data não entra', 'faturas sem data não entram') + ' em nenhum período.' : '') +
+    (worthless ? ' ' + many(worthless, 'fatura sem valor conta', 'faturas sem valor contam') + ' como zero.' : '') +
+    '</p>';
+  return h;
+}
+function groupsView(list) {
+  const bySup = ui.sub === 'bysup';
+  const groups = Costs.groups(list, bySup ? 'supplier' : 'category');
+  return (
+    '<datalist id="cats">' +
+    categoryOptions() +
+    '</datalist><div class="tablebox"><table class="wide"><thead><tr><th>' +
+    (bySup ? 'Fornecedor</th><th>Categoria' : 'Categoria') +
+    '</th><th class="num">Pago</th><th>Parte do que foi pago</th><th class="num">Por pagar</th><th class="num">Retido</th><th>Ação</th></tr></thead><tbody>' +
+    groups
+      .map((g) => {
+        const id = g.items[0].id;
+        const arg = bySup ? 'fo:' + id : 'ca:' + g.name;
+        const cat = (g.items.find((x) => x.g) || { g: '' }).g;
+        return (
+          '<tr><th scope="row">' +
+          esc(g.name) +
+          '</th>' +
+          (bySup
+            ? '<td><input id="cat-' +
+              id +
+              '" data-cat="' +
+              id +
+              '" list="cats" value="' +
+              esc(cat) +
+              '" placeholder="Escolhe ou escreve" autocomplete="off" aria-label="Categoria de ' +
+              esc(g.name) +
+              '"></td>'
+            : '') +
+          '<td class="num">' +
+          C.euros(g.paid) +
+          '</td><td><span class="share"><i style="width:' +
+          Math.round(Math.max(0, Math.min(1, g.share)) * 80) +
+          'px"></i>' +
+          percent(g.share) +
+          '</span></td><td class="num">' +
+          C.euros(g.open) +
+          '</td><td class="num">' +
+          C.euros(g.held) +
+          '</td><td>' +
+          btn('drill', ui.drill === arg ? 'Fechar' : 'Ver faturas', 'sm', arg) +
+          '</td></tr>'
+        );
+      })
+      .join('') +
+    '</tbody></table></div>' +
+    drillView(list)
+  );
+}
+function costsView() {
+  if (!store.items.length) return empty('Ainda não há faturas. Os custos aparecem aqui à medida que as registas e pagas.');
+  const at = costPeriod();
+  const list = Costs.within(store.items, ui.unit, at);
+  if (ui.sub === 'summary') return periodBar(at) + summaryView(at, list);
+  return periodBar(at) + (list.length ? groupsView(list) : empty('Não há faturas neste período.'));
+}
 
 /* ---- Dados ---- */
 /* O que dizer sobre o ficheiro no computador e que botões mostrar. */
@@ -787,6 +1045,8 @@ function dataView() {
   return h;
 }
 
+/* Verdadeiro enquanto se troca o conteúdo: sair de uma caixa por isso não é tê-la acabado de preencher. */
+let drawing = false;
 function render() {
   /* O que se está a escrever numa caixa de palavra-passe sobrevive a um redesenho (e só aí fica). */
   const typed = Array.from(document.querySelectorAll('input[type="password"]'), (i) => [i.id, i.value]);
@@ -805,6 +1065,8 @@ function render() {
   }
   const active = document.activeElement;
   const keep = active && active.id ? { id: active.id, a: active.selectionStart, b: active.selectionEnd } : null;
+  /* Uma categoria ou data a meio não se perde com um redesenho (por exemplo, o ficheiro acabou de gravar). */
+  if (keep && (active.dataset.cat || active.dataset.paid)) keep.value = active.value;
   side();
   let h = '<div><h1>' + TITLES[ui.sub][0] + '</h1><p class="mut">' + TITLES[ui.sub][1] + '</p></div>';
   if (storageProblem) h += '<div class="note bad" role="alert">' + esc(storageProblem) + '</div>';
@@ -854,14 +1116,23 @@ function render() {
           ? listView()
           : ui.step === 'pay'
             ? payView()
-            : dataView();
+            : ui.step === 'costs'
+              ? costsView()
+              : dataView();
+  drawing = true;
   $('main').innerHTML = h;
+  drawing = false;
   restoreTyped();
+  if (ui.jumpDrill) {
+    ui.jumpDrill = false;
+    if ($('drill')) $('drill').scrollIntoView({ block: 'nearest' });
+  }
   if (ui.jump) {
     ui.jump = false;
     $('main').scrollIntoView();
   }
   if (keep && $(keep.id)) {
+    if (keep.value !== undefined) $(keep.id).value = keep.value;
     $(keep.id).focus({ preventScroll: true });
     try {
       if (keep.a != null) $(keep.id).setSelectionRange(keep.a, keep.b);

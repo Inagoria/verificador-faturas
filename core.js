@@ -361,6 +361,8 @@
         okAt: Number(x.okAt) || 0,
         paidOn: str(x.paidOn)
       });
+      /* Categoria: só existe quando foi dada, para os dados antigos ficarem iguais. */
+      if (str(x.g)) items[items.length - 1].g = x.g.slice(0, 60);
     }
     return { v: 1, items };
   }

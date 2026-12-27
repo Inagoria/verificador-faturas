@@ -11,6 +11,9 @@ Ferramenta gratuita, para uma pessoa, que ajuda a verificar faturas de fornecedo
 1. **Adicionar:** ficheiro Excel (.xlsx) ou CSV, linhas coladas do Excel, ou uma fatura à mão. As colunas são reconhecidas em qualquer ordem e um relatório diz o que entrou e o que ficou de fora.
 2. **Verificar:** uma a uma, em tabela ou por fornecedor, com pesquisa e ordenação.
 3. **Pagar:** lista a pagar, faturas retidas e registo do que já foi pago.
+4. **Custos:** o que foi pago e o que falta pagar, por mês ou semana, por fornecedor e por categoria. Exporta para Excel ou Power BI.
+
+O que foi pago conta na data de pagamento; o que falta pagar, na data da fatura. A categoria dá-se uma vez a cada fornecedor.
 
 ## O que avisa
 
@@ -42,7 +45,7 @@ Em **Os meus dados** podes cifrar o que fica no browser, o ficheiro no computado
 
 **Protege:** quem abrir o ficheiro ou uma cópia (pasta partilhada, pen, email) ou procurar nos dados do browser não lê as faturas; um ficheiro alterado é recusado.
 
-**Não protege:** um computador com software malicioso; quem usar a aplicação enquanto está desbloqueada; uma palavra-passe curta ou fácil de adivinhar; o que copiares para o Excel; cópias, linhas coladas ou ficheiros importados que já existiam sem cifra (apaga-os).
+**Não protege:** um computador com software malicioso; quem usar a aplicação enquanto está desbloqueada; uma palavra-passe curta ou fácil de adivinhar; o que copiares ou exportares para o Excel; cópias, linhas coladas ou ficheiros importados que já existiam sem cifra (apaga-os).
 
 ## Ficheiro no computador (Chrome e Edge)
 
@@ -58,6 +61,8 @@ Lê a primeira folha do ficheiro; não lê `.xls` antigo nem PDF. Não faz pagam
 |---|---|
 | `core.js` | regras e leitura de texto, sem ecrã |
 | `xlsx.js` | leitura de ficheiros Excel |
+| `costs.js` | contas por período, fornecedor e categoria |
+| `xlsxwrite.js` | escrita do ficheiro Excel |
 | `store.js` | o que se guarda no browser e como muda |
 | `datafile.js` | o ficheiro de dados no computador |
 | `cifra.js` | cifra com palavra-passe |

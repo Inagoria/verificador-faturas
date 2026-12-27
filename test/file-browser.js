@@ -56,7 +56,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await data();
     await act('file-create');
     await sees('A gravar em');
-    assert.strictEqual((await read()).length, 8);
+    assert.strictEqual((await read()).length, 9);
 
     /* o ficheiro conta como cópia de segurança: sem lembrete */
     const meta = await page.evaluate(() => JSON.parse(localStorage.getItem('verificador.v1.copia')));
@@ -103,11 +103,11 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await act('wipe');
     await act('wipe-yes');
     await sees('0 faturas guardadas');
-    assert.strictEqual((await read()).length, 8);
+    assert.strictEqual((await read()).length, 9);
 
     /* browser vazio a abrir o ficheiro: recupera tudo */
     await act('file-open');
-    await sees('8 faturas guardadas');
+    await sees('9 faturas guardadas');
 
     assert.deepStrictEqual(errors, []);
     console.log('PASSOU (ficheiro)');

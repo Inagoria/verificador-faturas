@@ -16,7 +16,9 @@ function go(step, sub) {
     copyText: '',
     editing: null,
     confirmWipe: false,
-    report: null
+    report: null,
+    drill: '',
+    payDate: ''
   });
   ui.open[step] = true;
   if (narrow()) ui.open = { [step]: true };
@@ -80,6 +82,21 @@ function addRows(put) {
   Object.assign(ui, { paste: '', file: null, fileName: '', map: {}, report });
 }
 
+/* A data escolhida na lista a pagar, ou null (com aviso) se não servir. */
+function payDay() {
+  const day = ui.payDate || today();
+  if (payable(day)) return day;
+  ui.note = { text: 'A data de pagamento não existe ou é futura. Não mudei nada.', bad: true };
+  return null;
+}
+function saveFile(data, name, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 const ACTIONS = {
   toggle: (id) => {
     ui.open[id] = !ui.open[id];
@@ -106,10 +123,45 @@ const ACTIONS = {
   ok: (id) => setStatus([+id], 'ready', who(item(+id)) + ' passou para pronto a pagar.'),
   hold: (id) => setStatus([+id], 'held', who(item(+id)) + ' ficou retida.'),
   back: (id) => setStatus([+id], 'new', who(item(+id)) + ' voltou para verificar.'),
-  pay: (id) => setStatus([+id], 'paid', who(item(+id)) + ' ficou registada como paga.'),
+  pay: (id) => {
+    const day = payDay();
+    if (day) setStatus([+id], 'paid', who(item(+id)) + ' ficou registada como paga em ' + C.showDate(day) + '.', day);
+  },
   'pay-all': () => {
+    const day = payDay();
+    if (!day) return;
     const ids = filtered(by('ready')).map((x) => x.id);
-    setStatus(ids, 'paid', many(ids.length, 'fatura registada como paga.', 'faturas registadas como pagas.'));
+    setStatus(
+      ids,
+      'paid',
+      many(ids.length, 'fatura registada como paga', 'faturas registadas como pagas') + ' em ' + C.showDate(day) + '.',
+      day
+    );
+  },
+  unit: (unit) => {
+    const at = costPeriod();
+    /* Do mês passa-se à semana mais recente dele com faturas; da semana, ao mês em que começa. */
+    const inside = store.items.map(Costs.when).filter((d) => d && Costs.period(d, ui.unit) === at);
+    ui.period = Costs.period(inside.sort().pop() || at, unit);
+    ui.unit = unit;
+    ui.drill = '';
+  },
+  period: (start) => {
+    ui.period = start;
+    ui.drill = '';
+  },
+  drill: (what) => {
+    ui.drill = ui.drill === what ? '' : what;
+    ui.jumpDrill = !!ui.drill;
+  },
+  'export-xlsx': () => {
+    const name = 'custos-' + today() + '.xlsx';
+    saveFile(
+      window.writeXlsx('Faturas', Costs.COLUMNS, Costs.rows(store.items)),
+      name,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    ui.note = { text: 'Exportado: ' + name + '. Está na pasta das transferências, sem cifra.' };
   },
   'ok-clean': () => {
     const ids = filtered(by('new'))
@@ -175,13 +227,10 @@ const ACTIONS = {
     }
   },
   download: async () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([await backup()], { type: 'application/json' }));
-    a.download = 'faturas-' + today() + '.json';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const name = 'faturas-' + today() + '.json';
+    saveFile(await backup(), name, 'application/json');
     copied();
-    ui.note = { text: 'Cópia descarregada: ' + a.download + '. Confirma que está na pasta das transferências.' };
+    ui.note = { text: 'Cópia descarregada: ' + name + '. Confirma que está na pasta das transferências.' };
     render();
   },
   'copy-later': () => {
@@ -394,6 +443,10 @@ document.addEventListener('change', (e) => {
     restore(t.files[0]);
     return;
   }
+  if (t.id === 'paydate') {
+    ui.payDate = t.value;
+    return;
+  }
   if (t.dataset.map) ui.map[t.dataset.map] = Number(t.value);
   else if (t.id === 'sort' || t.id === 'only' || t.id === 'field') {
     ui[t.id] = t.value;
@@ -401,8 +454,32 @@ document.addEventListener('change', (e) => {
   } else return;
   render();
 });
+/* Categoria e data de pagamento gravam ao sair da caixa. Não redesenha: um clique a seguir perdia-se. */
+document.addEventListener('focusout', (e) => {
+  const t = e.target;
+  if (drawing || !t.dataset) return;
+  if (t.dataset.cat) {
+    setCategory(+t.dataset.cat, t.value);
+    const x = item(+t.dataset.cat);
+    if (x) t.value = x.g || '';
+    if ($('cats')) $('cats').innerHTML = categoryOptions();
+  } else if (t.dataset.paid) {
+    const x = item(+t.dataset.paid);
+    if (!x || t.value === x.paidOn) return;
+    if (payable(t.value)) change(store.items.map((o) => (o === x ? Object.assign({}, o, { paidOn: t.value }) : o)));
+    else {
+      t.value = x.paidOn;
+      ui.note = { text: 'A data de pagamento não existe ou é futura. Não mudei nada.', bad: true };
+      setTimeout(render, 250);
+    }
+  }
+});
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
+  if (e.target.dataset.cat || e.target.dataset.paid) {
+    e.target.blur();
+    return;
+  }
   if (e.target.dataset.enter) {
     ACTIONS[e.target.dataset.enter]();
     return;
