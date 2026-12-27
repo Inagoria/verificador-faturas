@@ -251,6 +251,7 @@
     const supplier = new Set((index.name.get(key(x.f)) || []).concat(index.nif.get(nifKey(x)) || []));
     const mine = [...supplier].filter(isPast).sort((a, b) => b.id - a.id);
     const name = x.f || 'Este fornecedor';
+    let firstTime = false;
 
     if (x.i) {
       const known = mine.filter((o) => confirmed(o) && o.i).sort((a, b) => (b.okAt || 0) - (a.okAt || 0) || b.id - a.id);
@@ -265,6 +266,7 @@
           ['i'],
           ref
         );
+      else firstTime = !known.length && !confirmed(x) && ibanOk(x.i);
       const other = (index.iban.get(x.i) || []).find((o) => isPast(o) && !sameSupplier(x, o));
       if (other)
         add(
@@ -312,6 +314,15 @@
           twin
         );
     }
+
+    if (firstTime)
+      add(
+        1,
+        'Fornecedor novo',
+        'Ainda não confirmaste nenhuma conta deste fornecedor',
+        'Confirma o IBAN por um contacto que não venha na fatura. Depois de a validares, este IBAN passa a ser o conhecido.',
+        ['i']
+      );
 
     if (x.i && !ibanOk(x.i))
       add(2, 'IBAN inválido', 'O IBAN não é válido', 'Não passa o dígito de controlo. Pede o IBAN correto.', ['i']);

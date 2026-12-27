@@ -67,7 +67,7 @@ test('fatura repetida com o número escrito de outra forma', () => {
   const a = inv({ t: 'FT 2026/0045' }),
     b = inv({ t: 'FT2026/45' });
   assert.ok(names(b, [a, b]).includes('Fatura repetida'));
-  assert.deepEqual(names(a, [a, b]), []);
+  assert.deepEqual(names(a, [a, b]), ['Fornecedor novo']);
 });
 test('número parecido em datas diferentes', () => {
   const a = inv({ t: 'FT 45', d: '2026-11-01' }),
@@ -122,12 +122,28 @@ test('verificar tudo dá o mesmo que verificar uma a uma', () => {
   for (const x of all) assert.deepEqual(map.get(x.id), C.check(x, all));
 });
 
-test('no exemplo, cada fornecedor tem o seu NIF e o café não tem alertas', () => {
+test('no exemplo, cada fornecedor tem o seu NIF o café é novo e a papelaria não tem alertas', () => {
   const vm = require('node:vm');
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../example.js'), 'utf8');
   const items = vm.runInNewContext(src + ';JSON.stringify(exampleStore().items)');
   const all = JSON.parse(items);
   const nifs = new Map(all.map((x) => [x.f, x.n]));
   assert.equal(new Set(nifs.values()).size, nifs.size);
-  assert.deepEqual(names(all[6], all), []);
+  assert.deepEqual(names(all[6], all), ['Fornecedor novo']);
+  assert.deepEqual(names(all[7], all), []);
+});
+test('fornecedor novo: avisa até confirmares uma conta', () => {
+  const a = inv({}),
+    b = inv({});
+  assert.deepEqual(names(a, [a, b]), ['Fornecedor novo']);
+  assert.deepEqual(names(b, [a, b]), ['Fornecedor novo']);
+  const ok = Object.assign({}, a, { status: 'ready', okAt: 1 });
+  assert.deepEqual(names(ok, [ok, b]), []);
+  assert.deepEqual(names(b, [ok, b]), []);
+  /* retida, ou paga sem IBAN, não confirma conta nenhuma */
+  assert.ok(names(b, [inv({ status: 'held' }), b]).includes('Fornecedor novo'));
+  assert.ok(names(b, [inv({ status: 'paid', okAt: 1, i: '' }), b]).includes('Fornecedor novo'));
+  /* conta diferente ou inválida já tem o seu alerta, mais grave */
+  assert.ok(!names(inv({ i: IBAN2 }), [ok]).includes('Fornecedor novo'));
+  assert.ok(!names(inv({ i: 'PT50000201231234567890155' }), []).includes('Fornecedor novo'));
 });

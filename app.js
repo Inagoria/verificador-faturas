@@ -70,6 +70,13 @@ const notACopy = () => {
   ui.note = { text: 'Esse ficheiro não é uma cópia desta aplicação. Não mudei nada.', bad: true };
 };
 
+function addRows(put) {
+  const p = parsed();
+  const report = { sub: ui.sub, data: makeReport(p, true) };
+  put(p.rows.filter(takes).map((r) => r.judged.rec));
+  Object.assign(ui, { paste: '', file: null, fileName: '', map: {}, report });
+}
+
 const ACTIONS = {
   toggle: (id) => {
     ui.open[id] = !ui.open[id];
@@ -145,12 +152,8 @@ const ACTIONS = {
     ui.recent = [x.id].concat(ui.recent).slice(0, 5);
     ui.one = {};
   },
-  'add-rows': () => {
-    const p = parsed();
-    const report = { sub: ui.sub, data: makeReport(p, true) };
-    append(p.rows.filter(takes).map((r) => r.judged.rec));
-    Object.assign(ui, { paste: '', file: null, fileName: '', map: {}, report });
-  },
+  'add-rows': () => addRows(append),
+  'add-history': () => addRows(appendHistory),
   'example-file': () => {
     Object.assign(ui, { file: C.splitText(EXAMPLE_FILE), fileName: 'exemplo.csv', map: {}, report: null, note: null });
   },

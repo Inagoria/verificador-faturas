@@ -435,7 +435,10 @@ function previewHtml(p) {
   h +=
     '</tbody></table></div><div>' +
     (good
-      ? btn('add-rows', 'Adicionar ' + many(good, 'fatura', 'faturas'), 'primary')
+      ? '<p class="bar">' +
+        btn('add-rows', 'Adicionar ' + many(good, 'fatura', 'faturas') + ' para verificar', 'primary') +
+        btn('add-history', 'São antigas, já pagas') +
+        '</p><p class="mut">Se já as pagaste, vão direto para o registo de pagas e não são verificadas. O IBAN mais recente de cada fornecedor passa a ser o conhecido.</p>'
       : '<span class="mut">Não há nada novo para adicionar.</span>') +
     '</div>';
   return h;
@@ -685,7 +688,7 @@ function payView() {
           ? cell(x, 'i')
           : ui.sub === 'held'
             ? '<span class="' + tone(x) + '">' + esc(alertText(x)) + '</span>'
-            : esc(C.showDate(x.paidOn))) +
+            : esc(C.showDate(x.paidOn) || 'Antes da aplicação')) +
         '</td><td><div class="actions">' +
         (ui.sub === 'ready' ? btn('pay', 'Marcar como paga', 'sm', x.id) : '') +
         btn('back', ui.sub === 'paid' ? 'Desfazer pagamento' : 'Voltar a verificar', 'sm', x.id) +

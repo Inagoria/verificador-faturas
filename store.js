@@ -257,4 +257,17 @@ function append(records) {
   );
   return fresh;
 }
+/* Faturas pagas antes de usares a aplicação: ensinam os IBAN conhecidos. A data da fatura faz de ordem,
+   para valer o IBAN mais recente e nunca passar à frente do que confirmaste aqui. */
+function appendHistory(records) {
+  let id = nextId();
+  const old = records.map((r) =>
+    Object.assign({}, r, { id: id++, status: 'paid', okAt: Math.min(Date.parse(r.d) || 1, Date.now() - 1), paidOn: '' })
+  );
+  change(
+    store.items.concat(old),
+    many(old.length, 'fatura antiga registada como paga.', 'faturas antigas registadas como pagas.') +
+      ' Os IBAN delas passam a ser os conhecidos.'
+  );
+}
 const item = (id) => store.items.find((x) => x.id === id);

@@ -56,7 +56,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await data();
     await act('file-create');
     await sees('A gravar em');
-    assert.strictEqual((await read()).length, 7);
+    assert.strictEqual((await read()).length, 8);
 
     /* cada alteração chega ao ficheiro */
     await act('go', 'check:table');
@@ -99,11 +99,11 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await act('wipe');
     await act('wipe-yes');
     await sees('0 faturas guardadas');
-    assert.strictEqual((await read()).length, 7);
+    assert.strictEqual((await read()).length, 8);
 
     /* browser vazio a abrir o ficheiro: recupera tudo */
     await act('file-open');
-    await sees('7 faturas guardadas');
+    await sees('8 faturas guardadas');
 
     assert.deepStrictEqual(errors, []);
     console.log('PASSOU (ficheiro)');

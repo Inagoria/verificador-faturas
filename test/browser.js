@@ -53,7 +53,18 @@ const url = require('url').pathToFileURL(path.join(__dirname, '..', 'index.html'
   await p.waitForSelector('text=Não há nada novo');
   /* validar, pagar, recarregar */
   await act('go', 'check:table');
-  await act('ok-clean');
+  /* fornecedores novos não entram na validação em bloco: um a um */
+  assert.strictEqual(await p.locator('[data-act="ok-clean"]').count(), 0);
+  for (let k = 0; k < 2; k++) {
+    await act('go', 'check:table');
+    await p
+      .locator('tbody tr')
+      .filter({ has: p.locator('strong', { hasText: /^▲ Fornecedor novo$/ }) })
+      .first()
+      .locator('[data-act="see"]')
+      .click();
+    await act('ok');
+  }
   await act('toggle', 'pay');
   await act('go', 'pay:ready');
   await act('pay-all');
@@ -110,6 +121,31 @@ const url = require('url').pathToFileURL(path.join(__dirname, '..', 'index.html'
   await p.reload();
   assert((await main()).includes('estragados'));
   assert(await p.evaluate(() => localStorage.getItem('verificador.v1.estragado') === '{partido'));
+  /* faturas antigas: ensinam os IBAN, e valem os mais recentes */
+  await act('go', 'add:paste');
+  const row = (n, d, i) => ['Oficina Antiga', '500000174', n, d, '10,00', i].join('\t');
+  await p.fill(
+    '#paste',
+    row('X 2', '02/11/2026', 'PT50000201231234567890154') + '\n' + row('X 1', '02/10/2026', 'PT50003300000000000000105')
+  );
+  await act('add-history');
+  assert((await main()).includes('2 faturas antigas'));
+  await p.fill(
+    '#paste',
+    row('X 3', '02/12/2026', 'PT50000201231234567890154') + '\n' + row('X 4', '03/12/2026', 'PT50003300000000000000105')
+  );
+  await act('add-rows');
+  await act('go', 'check:table');
+  t = await main();
+  assert(t.includes('✓ Sem alertas') && t.includes('IBAN diferente') && !t.includes('Fornecedor novo'), t);
+  if (!(await p.locator('[data-arg="pay:paid"]').count())) await act('toggle', 'pay');
+  await act('go', 'pay:paid');
+  assert((await main()).includes('Antes da aplicação'));
+  if (!(await p.locator('[data-arg="data:backup"]').count())) await act('toggle', 'data');
+  await act('go', 'data:backup');
+  await act('wipe');
+  await act('wipe-yes');
+  await act('go', 'add:file');
   /* exemplo e telemóvel */
   await act('example-data');
   await act('go', 'check:supplier');

@@ -15,10 +15,13 @@ Ferramenta gratuita, para uma pessoa, que ajuda a verificar faturas de fornecedo
 ## O que avisa
 
 - IBAN diferente do último que confirmaste para esse fornecedor
+- fornecedor novo: ainda não confirmaste nenhuma conta dele
 - fatura repetida, mesmo com o número escrito de outra forma (`FT 2026/0045` e `FT2026/45`)
 - número parecido noutra data; mesmo valor no mesmo dia
 - o mesmo IBAN em fornecedores diferentes
 - IBAN ou NIF com dígito de controlo errado; data que não existe; dados em falta
+
+Já tens faturas pagas num Excel? Importa-as com **São antigas, já pagas**: os IBAN delas passam a ser os conhecidos e só os fornecedores mesmo novos dão aviso.
 
 Um alerta é um pedido para confirmares, não uma prova de erro. Não haver alertas não garante que está tudo certo.
 
