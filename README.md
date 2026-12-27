@@ -2,6 +2,8 @@
 
 Ferramenta gratuita, para uma pessoa, que ajuda a verificar faturas de fornecedores **antes de pagar**. Corre no browser: não há servidor, conta nem instalação.
 
+**Experimentar:** https://inagoria.github.io/verificador-faturas/
+
 ![Verificação de uma fatura de um fornecedor que mudou de IBAN](docs/ecra.png)
 
 ## O fluxo
@@ -22,7 +24,7 @@ Um alerta é um pedido para confirmares, não uma prova de erro. Não haver aler
 
 ## Usar
 
-No GitHub, **Code → Download ZIP**, extrai e abre `index.html` no browser. Para experimentar sem dados teus, usa **Carregar o exemplo**, ou importa `teste.csv`: são faturas inventadas com problemas de propósito.
+Abre o [site](https://inagoria.github.io/verificador-faturas/), ou faz **Code → Download ZIP** no GitHub, extrai e abre `index.html`. Para experimentar sem dados teus, usa **Carregar o exemplo**, ou importa `teste.csv`: são faturas inventadas com problemas de propósito.
 
 ## Os teus dados
 
