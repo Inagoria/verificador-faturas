@@ -1,0 +1,758 @@
+'use strict';
+/* O que aparece no ecrã. Só lê o estado. */
+
+const SECTIONS = [
+  [
+    'add',
+    'Adicionar',
+    [
+      ['file', 'Importar ficheiro'],
+      ['paste', 'Colar do Excel'],
+      ['single', 'Uma fatura à mão']
+    ]
+  ],
+  [
+    'check',
+    'Verificar',
+    [
+      ['one', 'Um de cada vez'],
+      ['table', 'Tabela'],
+      ['supplier', 'Por fornecedor']
+    ]
+  ],
+  [
+    'pay',
+    'Pronto a pagar',
+    [
+      ['ready', 'Lista a pagar'],
+      ['held', 'Retidas'],
+      ['paid', 'Registo de pagas']
+    ]
+  ],
+  ['data', 'Os meus dados', [['backup', 'Cópia de segurança']]]
+];
+const TITLES = {
+  file: ['Importar ficheiro', 'Excel (.xlsx) ou CSV. As colunas são reconhecidas e tu confirmas antes de adicionar.'],
+  paste: ['Colar do Excel', 'Copia as linhas e cola aqui, por qualquer ordem de colunas.'],
+  single: ['Uma fatura à mão', 'Para a fatura que chegou agora.'],
+  one: ['Verificar, um de cada vez', 'Vê cada fatura ao lado da que levantou o alerta e decide.'],
+  table: ['Verificar em tabela', 'As que têm alertas aparecem primeiro. As restantes podes validar de uma vez.'],
+  supplier: ['Verificar por fornecedor', 'Tudo o que há de cada fornecedor, com a conta que já conhecias.'],
+  ready: ['Pronto a pagar', 'Só chega aqui o que validaste. Depois de pagares, marca como paga.'],
+  held: ['Retidas', 'Não pagar até esclareceres. Podes voltar a verificá-las.'],
+  paid: ['Registo de pagas', 'O que já pagaste. É com isto que as faturas novas são comparadas.'],
+  backup: ['Cópia de segurança', 'Onde ficam as faturas e como não as perder.']
+};
+
+let checked = new Map();
+let checkedFor = null;
+const level = (x) => {
+  const i = checked.get(x.id);
+  return i.length ? i[0].level : 0;
+};
+const tone = (x) => ['ok', 'amb', 'red'][level(x)];
+const alertText = (x) => {
+  const i = checked.get(x.id);
+  return i.length ? (i[0].level === 2 ? '■ ' : '▲ ') + i.map((y) => y.short).join(', ') : '✓ Sem alertas';
+};
+const who = (x) => x.f || 'Sem fornecedor';
+const val = (x, k) => (k === 'c' ? C.euros(x.c) : k === 'd' ? C.showDate(x.d) : k === 'i' ? C.showIban(x.i) : x[k]);
+const cell = (x, k) => (val(x, k) ? esc(val(x, k)) : '<span class="amb">falta</span>');
+
+const words = (s) => C.plain(s).replace(/\s/g, '');
+function hit(x) {
+  const q = words(ui.q);
+  if (!q) return true;
+  return (ui.field === 'all' ? F : [ui.field]).some((k) => words(val(x, k)).includes(q) || words(x[k]).includes(q));
+}
+const SORTS = {
+  alert: (a, b) => level(b) - level(a) || a.id - b.id,
+  new: (a, b) => b.d.localeCompare(a.d),
+  old: (a, b) => a.d.localeCompare(b.d),
+  high: (a, b) => (b.c || 0) - (a.c || 0),
+  low: (a, b) => (a.c || 0) - (b.c || 0),
+  name: (a, b) => a.f.localeCompare(b.f, 'pt')
+};
+const filtered = (list) =>
+  list.filter((x) => hit(x) && (ui.only === 'all' || (ui.only === 'alerts') === level(x) > 0)).sort(SORTS[ui.sort]);
+const oneList = () => by('new').filter(hit);
+
+const btn = (act, label, cls, arg) =>
+  '<button type="button" class="' +
+  (cls || '') +
+  '" data-act="' +
+  act +
+  '"' +
+  (arg === undefined ? '' : ' data-arg="' + esc(arg) + '"') +
+  '>' +
+  label +
+  '</button>';
+const options = (list, value) =>
+  list
+    .map(([v, l]) => '<option value="' + v + '"' + (String(v) === String(value) ? ' selected' : '') + '>' + esc(l) + '</option>')
+    .join('');
+const empty = (text) => '<div class="card mut">' + text + '</div>';
+
+function side() {
+  const pending = by('new'),
+    ready = by('ready');
+  const counts = { add: '', check: pending.length || '', pay: ready.length || '', data: '' };
+  const flagged = pending.filter((x) => level(x)).sort(SORTS.alert);
+  let h =
+    '<div class="brand"><strong>Verificador de faturas</strong><span class="mut small">Os dados ficam neste browser</span></div>';
+  for (const [id, label, subs] of SECTIONS) {
+    const open = ui.open[id];
+    h +=
+      '<button type="button" class="sec' +
+      (ui.step === id ? ' on' : '') +
+      '" data-act="toggle" data-arg="' +
+      id +
+      '" aria-expanded="' +
+      !!open +
+      '"><span>' +
+      label +
+      '</span><span class="mut small">' +
+      counts[id] +
+      '</span><span class="mut" aria-hidden="true">' +
+      (open ? '▾' : '▸') +
+      '</span></button>';
+    if (open)
+      h +=
+        '<div class="sub">' +
+        subs
+          .map(
+            ([s, name]) =>
+              '<button type="button" class="plain' +
+              (ui.sub === s ? ' on" aria-current="page' : '') +
+              '" data-act="go" data-arg="' +
+              id +
+              ':' +
+              s +
+              '">' +
+              name +
+              (s === 'held' ? ' (' + by('held').length + ')' : '') +
+              '</button>'
+          )
+          .join('') +
+        '</div>';
+  }
+  h += '<div class="queue"><div class="head mut small">Para verificar</div>';
+  h += flagged
+    .slice(0, 4)
+    .map(
+      (x) =>
+        '<button type="button" class="plain q" data-act="see" data-arg="' +
+        x.id +
+        '"><span><strong>' +
+        esc(who(x)) +
+        '</strong></span><span class="small ' +
+        tone(x) +
+        '">' +
+        esc(alertText(x)) +
+        '</span></button>'
+    )
+    .join('');
+  h +=
+    '<div class="mut small" style="padding:0 8px">' +
+    (flagged.length > 4 ? 'e mais ' + (flagged.length - 4) : flagged.length ? '' : 'Sem alertas por ver.') +
+    '</div>';
+  h +=
+    '<div class="topay"><span class="mut">A pagar</span><strong>' +
+    C.euros(ready.reduce((s, x) => s + (x.c || 0), 0)) +
+    '</strong></div></div>';
+  const file = window.DataFile.state;
+  if (file.status !== 'off')
+    h +=
+      '<div class="mut small" style="padding:8px 8px 0">' +
+      (file.status === 'ok'
+        ? 'Gravado em ' + esc(file.name) + ' às ' + file.at
+        : '<span class="red">Ficheiro por resolver</span>') +
+      '</div>';
+  $('side').innerHTML = h;
+}
+
+function toolbar() {
+  const one = ui.sub === 'one';
+  const field = (id, label, inner, cls) =>
+    '<div class="' + cls + '"><label class="cap" for="' + id + '">' + label + '</label>' + inner + '</div>';
+  let h =
+    '<div class="bar">' +
+    field(
+      'q',
+      'Pesquisar',
+      '<input id="q" type="search" value="' +
+        esc(ui.q) +
+        '" placeholder="' +
+        (one ? 'Ex.: A-131 ou 184,50' : 'Fornecedor, número, valor…') +
+        '">',
+      'grow'
+    );
+  if (one)
+    h += field(
+      'field',
+      'Procurar em',
+      '<select id="field">' +
+        options(
+          [
+            ['all', 'Tudo'],
+            ['t', 'Número da fatura'],
+            ['f', 'Fornecedor'],
+            ['c', 'Valor'],
+            ['n', 'NIF'],
+            ['i', 'IBAN']
+          ],
+          ui.field
+        ) +
+        '</select>',
+      'pick'
+    );
+  else
+    h += field(
+      'sort',
+      'Ordenar por',
+      '<select id="sort">' +
+        options(
+          [
+            ['alert', 'Alertas primeiro'],
+            ['new', 'Data, mais recente'],
+            ['old', 'Data, mais antiga'],
+            ['high', 'Valor, maior'],
+            ['low', 'Valor, menor'],
+            ['name', 'Fornecedor, A a Z']
+          ],
+          ui.sort
+        ) +
+        '</select>',
+      'pick'
+    );
+  if (!one && ui.step === 'check')
+    h += field(
+      'only',
+      'Mostrar',
+      '<select id="only">' +
+        options(
+          [
+            ['all', 'Todas'],
+            ['alerts', 'Só com alertas'],
+            ['clean', 'Só sem alertas']
+          ],
+          ui.only
+        ) +
+        '</select>',
+      'pick'
+    );
+  return h + '</div>';
+}
+
+/* ---- Adicionar ---- */
+function parsed() {
+  const raw = ui.sub === 'file' ? ui.file : ui.sub === 'paste' && ui.paste.trim() ? C.splitText(ui.paste) : null;
+  if (!raw) return null;
+  const table = C.readTable(raw);
+  const map = Object.assign({}, table.map, ui.map);
+  const have = by('new').concat(by('ready'), by('held'), by('paid'));
+  const rows = table.rows.map((r) => {
+    const text = {};
+    F.forEach((k) => {
+      text[k] = map[k] >= 0 ? r.cells[map[k]] || '' : '';
+    });
+    const j = C.judge(text);
+    if (!j.bad.length && have.some((o) => C.sameRecord(o, j.rec))) j.known = true;
+    return { line: r.line, text, judged: j };
+  });
+  return { rows, map, width: table.width };
+}
+const takes = (r) => !r.judged.bad.length && !r.judged.known;
+
+function makeReport(p, done) {
+  const problems = [];
+  for (const r of p.rows) {
+    const j = r.judged;
+    if (j.bad.length)
+      problems.push({
+        line: r.line,
+        who: r.text.f,
+        cls: 'red',
+        text: '■ ' + (done ? 'Não entrou: ' : 'Não entra: ') + j.bad.join(', ')
+      });
+    else if (j.known) problems.push({ line: r.line, who: r.text.f, cls: 'mut', text: '• Já estava registada, não se repete' });
+    else if (j.warn.length)
+      problems.push({
+        line: r.line,
+        who: r.text.f,
+        cls: 'amb',
+        text: '▲ ' + (done ? 'Entrou com aviso: ' : 'Entra com aviso: ') + j.warn.join(', ')
+      });
+  }
+  const good = p.rows.filter(takes),
+    warned = good.filter((r) => r.judged.warn.length).length;
+  return {
+    title: done ? 'Relatório da importação' : 'Relatório da leitura',
+    problems,
+    found: F.map((k) => N[k] + ' ' + p.rows.filter((r) => r.text[k]).length + '/' + p.rows.length).join(' · '),
+    stats: [
+      [p.rows.length, 'linhas lidas', ''],
+      [good.length - warned, 'sem problemas', 'ok'],
+      [warned, 'com avisos', 'amb'],
+      [p.rows.filter((r) => r.judged.known).length, 'já registadas', 'mut'],
+      [p.rows.filter((r) => r.judged.bad.length).length, done ? 'não entraram' : 'não entram', 'red']
+    ]
+  };
+}
+const reportHtml = (r) =>
+  '<section class="card"><h2>' +
+  r.title +
+  '</h2><div class="stats">' +
+  r.stats.map(([n, l, c]) => '<div><b class="' + c + '">' + n + '</b><span class="mut small">' + l + '</span></div>').join('') +
+  '</div><div class="mut small">Informação apanhada: ' +
+  esc(r.found) +
+  '</div>' +
+  r.problems
+    .slice(0, 200)
+    .map(
+      (m) =>
+        '<div class="line"><strong>Linha ' +
+        m.line +
+        '</strong><span>' +
+        esc(m.who || 'sem fornecedor') +
+        '</span><span class="' +
+        m.cls +
+        '">' +
+        esc(m.text) +
+        '</span></div>'
+    )
+    .join('') +
+  (r.problems.length > 200 ? '<p class="mut">e mais ' + (r.problems.length - 200) + ' linhas.</p>' : '') +
+  '</section>';
+
+function previewHtml(p) {
+  const columns = [[-1, 'não há']];
+  for (let k = 0; k < p.width; k++) columns.push([k, 'coluna ' + (k + 1)]);
+  const good = p.rows.filter(takes).length;
+  let h =
+    '<div><strong>Confirma as colunas</strong> <span class="mut">' +
+    esc(ui.sub === 'file' ? ui.fileName + ' · ' : '') +
+    many(p.rows.length, 'linha', 'linhas') +
+    (p.rows.length > 50 ? ', a mostrar as primeiras 50' : '') +
+    '</span></div>';
+  h +=
+    '<div class="tablebox"><table class="wide"><thead><tr>' +
+    F.map(
+      (k) =>
+        '<th><label for="map-' +
+        k +
+        '">' +
+        N[k] +
+        '</label><select id="map-' +
+        k +
+        '" data-map="' +
+        k +
+        '">' +
+        options(columns, p.map[k]) +
+        '</select></th>'
+    ).join('') +
+    '</tr></thead><tbody>';
+  h += p.rows
+    .slice(0, 50)
+    .map(
+      (r) =>
+        '<tr>' +
+        F.map(
+          (k) =>
+            '<td' +
+            (k === 'n' || k === 'd' || k === 'c' ? ' class="nw"' : '') +
+            '>' +
+            (r.text[k] ? esc(r.text[k]) : '<span class="amb">falta</span>') +
+            '</td>'
+        ).join('') +
+        '</tr>'
+    )
+    .join('');
+  h +=
+    '</tbody></table></div><div>' +
+    (good
+      ? btn('add-rows', 'Adicionar ' + many(good, 'fatura', 'faturas'), 'primary')
+      : '<span class="mut">Não há nada novo para adicionar.</span>') +
+    '</div>';
+  return h;
+}
+
+function formHtml(values, prefix) {
+  return (
+    '<div class="form">' +
+    F.map(
+      (k) =>
+        '<div><label for="' +
+        prefix +
+        k +
+        '">' +
+        N[k] +
+        '</label><input id="' +
+        prefix +
+        k +
+        '" data-form="' +
+        prefix +
+        '" data-k="' +
+        k +
+        '" value="' +
+        esc(values[k] || '') +
+        '"' +
+        (k === 'd' ? ' placeholder="dd/mm/aaaa"' : '') +
+        ' autocomplete="off"></div>'
+    ).join('') +
+    '</div>'
+  );
+}
+
+function addView() {
+  let h = '';
+  if (ui.sub === 'single') {
+    h +=
+      '<div class="card">' + formHtml(ui.one, 'one-') + '</div><div>' + btn('add-one', 'Adicionar fatura', 'primary') + '</div>';
+    const recent = ui.recent.map((id) => store.items.find((x) => x.id === id)).filter(Boolean);
+    if (recent.length)
+      h +=
+        '<div><strong>Adicionadas há pouco</strong></div><div class="card">' +
+        recent
+          .map(
+            (x) =>
+              '<div class="line"><strong>' +
+              esc(who(x)) +
+              '</strong><span>' +
+              [x.t, val(x, 'c')].map(esc).join(' · ') +
+              '</span><span class="' +
+              tone(x) +
+              '">' +
+              esc(alertText(x)) +
+              '</span></div>'
+          )
+          .join('') +
+        '</div>';
+    return h;
+  }
+  if (ui.sub === 'file')
+    h +=
+      '<div class="drop" id="drop"><label for="file">Escolhe o ficheiro, ou larga-o aqui</label><span class="mut">Excel (.xlsx), CSV ou texto. O ficheiro é lido aqui e não é enviado.</span><input id="file" type="file" accept=".xlsx,.csv,.tsv,.txt">' +
+      btn('example-file', 'Experimentar com um ficheiro de exemplo') +
+      '</div>';
+  else
+    h +=
+      '<div><label for="paste">Linhas copiadas do Excel</label><textarea id="paste" rows="6" spellcheck="false" placeholder="Cola aqui (Ctrl+V)">' +
+      esc(ui.paste) +
+      '</textarea></div>';
+  const p = parsed();
+  if (p && p.rows.length) h += previewHtml(p) + reportHtml(makeReport(p, false));
+  else if (ui.report && ui.report.sub === ui.sub) h += reportHtml(ui.report.data);
+  if (!store.items.length && !p)
+    h +=
+      '<div class="card"><strong>Primeira vez?</strong><p class="mut">Podes carregar faturas inventadas para ver como funciona. Apagas tudo em «Os meus dados».</p><p>' +
+      btn('example-data', 'Carregar o exemplo') +
+      '</p></div>';
+  return h;
+}
+
+/* ---- Verificar ---- */
+function oneView() {
+  const list = oneList();
+  if (!list.length) return toolbar() + empty(by('new').length ? 'Nada corresponde à pesquisa.' : 'Não há faturas por verificar.');
+  ui.at = Math.max(0, Math.min(ui.at, list.length - 1));
+  const x = list[ui.at],
+    issues = checked.get(x.id);
+  const first = issues.find((y) => y.ref !== null);
+  const ref = first ? store.items.find((o) => o.id === first.ref) : null;
+  const hot = new Set(issues.flatMap((y) => y.hot));
+  let h =
+    toolbar() +
+    '<div class="bar between"><strong class="mut">Fatura ' +
+    (ui.at + 1) +
+    ' de ' +
+    list.length +
+    (ui.q.trim() ? ' encontradas' : ' por verificar') +
+    '</strong><span class="actions">' +
+    btn('prev', 'Anterior') +
+    btn('next', 'Seguinte') +
+    '</span></div>';
+  h +=
+    '<div class="card head-card ' +
+    tone(x) +
+    '"><h2>' +
+    esc(who(x)) +
+    '</h2>' +
+    (issues.length
+      ? issues
+          .map(
+            (y) =>
+              '<div class="issue ' +
+              (y.level === 2 ? 'red' : 'amb') +
+              '"><strong>' +
+              (y.level === 2 ? '■ ' : '▲ ') +
+              esc(y.title) +
+              '.</strong> ' +
+              esc(y.why) +
+              '</div>'
+          )
+          .join('')
+      : '<div class="issue ok"><strong>✓ Sem alertas.</strong> Nada de estranho nas regras atuais.</div>') +
+    '</div>';
+  if (ui.editing === x.id)
+    return (
+      h +
+      '<div class="card">' +
+      formHtml(ui.edit, 'edit-') +
+      '</div><div class="actions">' +
+      btn('save-edit', 'Guardar correção', 'primary', x.id) +
+      btn('cancel-edit', 'Cancelar') +
+      '</div>'
+    );
+  h +=
+    '<div class="tablebox"><table class="cmp"><thead><tr><th>Campo</th><th>' +
+    (ref ? 'Fatura com que comparei' : 'Sem comparação') +
+    '</th><th>Esta fatura</th></tr></thead><tbody>';
+  h += F.slice(1)
+    .map(
+      (k) =>
+        '<tr><th scope="row">' +
+        N[k] +
+        '</th><td>' +
+        (ref ? cell(ref, k) : '—') +
+        '</td><td>' +
+        (hot.has(k) ? '<mark class="' + (level(x) === 2 ? '' : 'amb') + '">' + cell(x, k) + '</mark>' : cell(x, k)) +
+        '</td></tr>'
+    )
+    .join('');
+  h +=
+    '</tbody></table></div><div class="bar">' +
+    btn('ok', issues.length ? 'Confirmei, pronta a pagar' : 'Está certa, pronta a pagar', 'primary', x.id) +
+    btn('hold', 'Reter, não pagar ainda', '', x.id) +
+    btn('edit', 'Corrigir dados', '', x.id) +
+    btn('remove', 'Apagar', '', x.id) +
+    '</div>';
+  return h;
+}
+
+const listTable = (list) =>
+  '<div class="tablebox"><table class="wide"><thead><tr><th>Fornecedor</th><th>Fatura</th><th>Data</th><th>Valor</th><th>Alerta</th><th>Ação</th></tr></thead><tbody>' +
+  list
+    .map(
+      (x) =>
+        '<tr><th scope="row">' +
+        esc(who(x)) +
+        '</th><td>' +
+        cell(x, 't') +
+        '</td><td class="nw">' +
+        cell(x, 'd') +
+        '</td><td class="nw">' +
+        cell(x, 'c') +
+        '</td><td><strong class="' +
+        tone(x) +
+        '">' +
+        esc(alertText(x)) +
+        '</strong></td><td><div class="actions">' +
+        (level(x) ? '' : btn('ok', 'Validar', 'sm', x.id)) +
+        btn('see', 'Ver', 'sm', x.id) +
+        btn('hold', 'Reter', 'sm', x.id) +
+        '</div></td></tr>'
+    )
+    .join('') +
+  '</tbody></table></div>';
+
+function listView() {
+  const pending = by('new'),
+    list = filtered(pending);
+  if (!pending.length) return empty('Não há faturas por verificar.');
+  let h = toolbar();
+  if (!list.length) return h + empty('Nada corresponde à pesquisa.');
+  const clean = list.filter((x) => !level(x));
+  if (clean.length)
+    h +=
+      '<div>' +
+      btn('ok-clean', 'Validar ' + (clean.length === 1 ? 'a 1' : 'as ' + clean.length) + ' sem alertas', 'primary') +
+      '</div>';
+  if (ui.sub === 'table') return h + listTable(list);
+  const groups = [];
+  for (const x of list) {
+    let g = groups.find((y) => C.sameSupplier(y[0], x));
+    if (!g) groups.push((g = []));
+    g.push(x);
+  }
+  for (const g of groups) {
+    const known = store.items
+      .filter((o) => (o.status === 'paid' || o.status === 'ready') && o.i && C.sameSupplier(g[0], o))
+      .sort((a, b) => b.okAt - a.okAt)[0];
+    h +=
+      '<div><h2>' +
+      esc(who(g[0])) +
+      '</h2><span class="mut">' +
+      (known ? 'IBAN conhecido: ' + esc(C.showIban(known.i)) : 'Ainda sem IBAN confirmado') +
+      '</span></div>' +
+      listTable(g);
+  }
+  return h;
+}
+
+/* ---- Pagar ---- */
+function payView() {
+  const base = by(ui.sub);
+  const list = filtered(base);
+  const none = {
+    ready: 'Ainda não validaste nenhuma fatura.',
+    held: 'Não há faturas retidas.',
+    paid: 'Ainda não há pagamentos registados.'
+  };
+  if (!base.length) return empty(none[ui.sub]);
+  let h = toolbar();
+  if (!list.length) return h + empty('Nada corresponde à pesquisa.');
+  const extra = { ready: 'IBAN', held: 'Porquê', paid: 'Paga em' }[ui.sub];
+  h +=
+    '<div class="tablebox"><table class="wide"><thead><tr><th>Fornecedor</th><th>Fatura</th><th>Valor</th><th>' +
+    extra +
+    '</th><th>Ação</th></tr></thead><tbody>';
+  h += list
+    .map(
+      (x) =>
+        '<tr><th scope="row">' +
+        esc(who(x)) +
+        '</th><td>' +
+        cell(x, 't') +
+        '</td><td class="nw">' +
+        cell(x, 'c') +
+        '</td><td>' +
+        (ui.sub === 'ready'
+          ? cell(x, 'i')
+          : ui.sub === 'held'
+            ? '<span class="' + tone(x) + '">' + esc(alertText(x)) + '</span>'
+            : esc(C.showDate(x.paidOn))) +
+        '</td><td><div class="actions">' +
+        (ui.sub === 'ready' ? btn('pay', 'Marcar como paga', 'sm', x.id) : '') +
+        btn('back', ui.sub === 'paid' ? 'Desfazer pagamento' : 'Voltar a verificar', 'sm', x.id) +
+        '</div></td></tr>'
+    )
+    .join('');
+  h +=
+    '</tbody></table></div><div class="bar between"><strong>' +
+    many(list.length, 'fatura', 'faturas') +
+    ' · ' +
+    C.euros(list.reduce((s, x) => s + (x.c || 0), 0)) +
+    '</strong><span class="bar">' +
+    btn('copy-list', 'Copiar para o Excel') +
+    (ui.sub === 'ready'
+      ? btn('pay-all', 'Marcar ' + (list.length === 1 ? '1 como paga' : 'as ' + list.length + ' como pagas'), 'primary')
+      : '') +
+    '</span></div>';
+  return h + copyBox();
+}
+const copyBox = () =>
+  ui.copyText
+    ? '<textarea id="copybox" rows="6" readonly aria-label="Texto para copiar">' + esc(ui.copyText) + '</textarea>'
+    : '';
+
+/* ---- Dados ---- */
+/* O que dizer sobre o ficheiro no computador e que botões mostrar. */
+function dataFileNotice() {
+  const f = window.DataFile.state;
+  const name = esc(f.name);
+  if (f.status === 'locked')
+    return [name + ': falta autorizares para eu continuar a gravar.', btn('file-authorize', 'Voltar a ligar', 'sm')];
+  if (f.status === 'conflict')
+    return [
+      name + ' e este browser têm faturas diferentes. Não mudei nada: escolhe qual vale.',
+      btn('file-use-file', 'Usar o ficheiro', 'sm') + btn('file-use-browser', 'Usar o que está aqui', 'sm')
+    ];
+  if (f.status === 'invalid')
+    return [name + ' não é um ficheiro desta aplicação. Não lhe toquei.', btn('file-off', 'Desligar', 'sm')];
+  if (f.status === 'error')
+    return [
+      'Não consegui ler ou gravar ' + name + '. Foi movido ou apagado?',
+      btn('file-retry', 'Tentar outra vez', 'sm') + btn('file-off', 'Desligar', 'sm')
+    ];
+  return null;
+}
+function dataFileCard() {
+  const f = window.DataFile.state;
+  let h = '<div class="card"><h2>Ficheiro no computador</h2>';
+  if (!f.supported)
+    return (
+      h +
+      '<p class="mut">A gravação automática num ficheiro só funciona no Chrome e no Edge, com a aplicação aberta fora do Claude. Aqui usa a cópia de segurança.</p></div>'
+    );
+  if (f.status === 'off')
+    return (
+      h +
+      '<p class="mut">Escolhe um ficheiro e cada alteração passa a ser gravada nele. Já tens um? Usa «Abrir o meu ficheiro».</p><p class="bar">' +
+      btn('file-create', 'Criar ficheiro novo', 'primary') +
+      btn('file-open', 'Abrir o meu ficheiro') +
+      '</p></div>'
+    );
+  h +=
+    '<p class="mut">' +
+    (f.status === 'ok' ? 'A gravar em <strong>' + esc(f.name) + '</strong>. Última vez às ' + f.at + '.' : esc(f.name)) +
+    ' O ficheiro não é cifrado.</p>';
+  return h + '<p class="bar">' + btn('file-off', 'Deixar de gravar neste ficheiro') + '</p></div>';
+}
+
+function dataView() {
+  let h =
+    dataFileCard() +
+    '<div class="card"><h2>Guardar</h2><p class="mut">' +
+    many(store.items.length, 'fatura guardada', 'faturas guardadas') +
+    ' neste browser.</p><p class="bar">' +
+    (inClaude ? '' : btn('download', 'Guardar num ficheiro', 'primary')) +
+    btn('copy-backup', 'Copiar como texto') +
+    '</p>' +
+    copyBox() +
+    '</div>';
+  h +=
+    '<div class="card"><h2><label for="restore">Repor uma cópia</label></h2><p class="mut">Substitui tudo o que está agora na aplicação.</p><input id="restore" type="file" accept=".json,.txt"></div>';
+  h +=
+    '<div class="card"><h2>Apagar tudo</h2><p class="mut">Apaga as faturas e a memória dos fornecedores deste browser. O ficheiro no computador não é apagado: deixa só de estar ligado.</p><p class="bar">' +
+    (ui.confirmWipe ? btn('wipe-yes', 'Sim, apagar tudo', 'primary') + btn('wipe-no', 'Não') : btn('wipe', 'Apagar tudo…')) +
+    '</p></div>';
+  return h;
+}
+
+function render() {
+  /* Só volta a verificar quando os dados mudam, não a cada letra da pesquisa. */
+  if (checkedFor !== store.items) {
+    checked = C.checkAll(store.items);
+    checkedFor = store.items;
+  }
+  const active = document.activeElement;
+  const keep = active && active.id ? { id: active.id, a: active.selectionStart, b: active.selectionEnd } : null;
+  side();
+  let h = '<div><h1>' + TITLES[ui.sub][0] + '</h1><p class="mut">' + TITLES[ui.sub][1] + '</p></div>';
+  if (storageProblem) h += '<div class="note bad" role="alert">' + esc(storageProblem) + '</div>';
+  const notice = dataFileNotice();
+  if (notice) h += '<div class="note bad" role="alert"><span>' + notice[0] + '</span>' + notice[1] + '</div>';
+  if (ui.note)
+    h +=
+      '<div class="note' +
+      (ui.note.bad ? ' bad' : '') +
+      '" role="status"><span>' +
+      esc(ui.note.text) +
+      '</span>' +
+      (ui.note.undo && undo ? btn('undo', 'Anular', 'sm') : '') +
+      '</div>';
+  h +=
+    ui.step === 'add'
+      ? addView()
+      : ui.sub === 'one'
+        ? oneView()
+        : ui.step === 'check'
+          ? listView()
+          : ui.step === 'pay'
+            ? payView()
+            : dataView();
+  $('main').innerHTML = h;
+  if (ui.jump) {
+    ui.jump = false;
+    $('main').scrollIntoView();
+  }
+  if (keep && $(keep.id)) {
+    $(keep.id).focus({ preventScroll: true });
+    try {
+      if (keep.a != null) $(keep.id).setSelectionRange(keep.a, keep.b);
+    } catch (e) {
+      /* campos sem cursor */
+    }
+  }
+}

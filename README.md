@@ -1,1 +1,58 @@
-# verificador-faturas
+# Verificador de Faturas
+
+Ferramenta gratuita, para uma pessoa, que ajuda a verificar faturas de fornecedores **antes de pagar**. Corre no browser: não há servidor, conta nem instalação.
+
+![Verificação de uma fatura de um fornecedor que mudou de IBAN](docs/ecra.png)
+
+## O fluxo
+
+1. **Adicionar:** ficheiro Excel (.xlsx) ou CSV, linhas coladas do Excel, ou uma fatura à mão. As colunas são reconhecidas em qualquer ordem e um relatório diz o que entrou e o que ficou de fora.
+2. **Verificar:** uma a uma, em tabela ou por fornecedor, com pesquisa e ordenação.
+3. **Pagar:** lista a pagar, faturas retidas e registo do que já foi pago.
+
+## O que avisa
+
+- IBAN diferente do último que confirmaste para esse fornecedor
+- fatura repetida, mesmo com o número escrito de outra forma (`FT 2026/0045` e `FT2026/45`)
+- número parecido noutra data; mesmo valor no mesmo dia
+- o mesmo IBAN em fornecedores diferentes
+- IBAN ou NIF com dígito de controlo errado; data que não existe; dados em falta
+
+Um alerta é um pedido para confirmares, não uma prova de erro. Não haver alertas não garante que está tudo certo.
+
+## Usar
+
+No GitHub, **Code → Download ZIP**, extrai e abre `index.html` no browser. Para experimentar sem dados teus, usa **Carregar o exemplo**, ou importa `teste.csv`: são faturas inventadas com problemas de propósito.
+
+## Os teus dados
+
+Ficam no browser onde os meteste (e, se quiseres, num ficheiro teu), sem cifra. Limpar o histórico ou os dados do site apaga-os: guarda cópias em **Os meus dados**. A aplicação não faz pedidos para fora.
+
+## Ficheiro no computador (Chrome e Edge)
+
+Em **Os meus dados** podes ligar um ficheiro `.json`: cada alteração passa a ser gravada nele. Se o ficheiro e o browser ficarem diferentes (por exemplo, depois de o usares noutro computador), a aplicação mostra o conflito em vez de escrever por cima. Nos outros browsers, usa a cópia de segurança.
+
+## Limites
+
+Lê a primeira folha do ficheiro; não lê `.xls` antigo nem PDF. Não faz pagamentos nem confirma que uma conta pertence ao fornecedor.
+
+## O código
+
+| Ficheiro | O que tem |
+|---|---|
+| `core.js` | regras e leitura de texto, sem ecrã |
+| `xlsx.js` | leitura de ficheiros Excel |
+| `store.js` | o que se guarda no browser e como muda |
+| `datafile.js` | o ficheiro de dados no computador |
+| `views.js` | o que aparece no ecrã |
+| `app.js` | o que acontece quando carregas ou escreves |
+| `example.js` | faturas inventadas para experimentar |
+
+Sem bibliotecas nem passo de construção.
+
+## Testes
+
+- `npm test`: regras e leitura de Excel (só precisa do Node)
+- `npm install && npm run test:browser`: usa a aplicação num browser (instala o Playwright)
+
+Feita com apoio de IA. O tipo de letra IBM Plex Sans tem licença própria em `fonts/LICENSE.txt`.

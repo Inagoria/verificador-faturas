@@ -1,0 +1,137 @@
+/* Teste no browser: npm install && npm run test:browser */
+const { chromium } = require('playwright');
+const fs = require('fs');
+const assert = require('assert');
+const path = require('path'),
+  os = require('os');
+const E = fs.mkdtempSync(path.join(os.tmpdir(), 'faturas-')),
+  FIXTURES = path.join(__dirname, 'fixtures');
+const url = require('url').pathToFileURL(path.join(__dirname, '..', 'index.html')).href;
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({
+    viewport: { width: 1200, height: 760 },
+    acceptDownloads: true,
+    permissions: ['clipboard-read', 'clipboard-write']
+  });
+  const p = await ctx.newPage();
+  const errors = [],
+    net = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  p.on('dialog', (d) => {
+    errors.push('dialog');
+    d.dismiss();
+  });
+  p.on('request', (r) => /^https?:/.test(r.url()) && net.push(r.url()));
+  const main = () => p.locator('#main').innerText();
+  const act = (a, arg) =>
+    p
+      .locator(`[data-act="${a}"]${arg ? `[data-arg="${arg}"]` : ''}`)
+      .first()
+      .click();
+  await p.goto(url);
+  await p.setInputFiles('#file', FIXTURES + '/faturas.xlsx');
+  await p.waitForSelector('text=Relatório da leitura');
+  let t = await main();
+  assert(t.includes('02/12/2026'), 'data do excel');
+  assert(t.includes('184,50'), 'valor');
+  assert(t.includes('<img src=x'), 'texto escapado');
+  assert(t.includes('linha de total'));
+  await p.screenshot({ path: E + '/1-import.png', fullPage: true });
+  await act('add-rows');
+  t = await main();
+  assert(t.includes('Relatório da importação'));
+  await p.reload();
+  assert((await p.locator('#side').innerText()).includes('Verificar'));
+  await act('go', 'check:table');
+  t = await main();
+  assert(t.includes('Limpezas Modelo') && t.includes('Papelaria & <Filhos>'), 'persistiu');
+  /* mesmo ficheiro outra vez: nada de novo */
+  await act('go', 'add:file');
+  await p.setInputFiles('#file', FIXTURES + '/faturas.xlsx');
+  await p.waitForSelector('text=Não há nada novo');
+  /* validar, pagar, recarregar */
+  await act('go', 'check:table');
+  await act('ok-clean');
+  await act('toggle', 'pay');
+  await act('go', 'pay:ready');
+  await act('pay-all');
+  await p.reload();
+  await act('toggle', 'pay');
+  await act('go', 'pay:paid');
+  t = await main();
+  assert(/2 faturas/.test(t), 'pagas persistidas: ' + t);
+  /* IBAN novo de um fornecedor pago */
+  await act('go', 'add:single');
+  for (const [k, v] of [
+    ['f', 'Limpezas Modelo'],
+    ['n', '501234560'],
+    ['t', 'A-131'],
+    ['d', '15/12/2026'],
+    ['c', '1 230,00'],
+    ['i', 'PT50 0018 0000 0000 0000 0019 0']
+  ])
+    await p.fill('#one-' + k, v);
+  await p.press('#one-i', 'Enter');
+  assert((await main()).includes('IBAN diferente'));
+  await act('go', 'check:one');
+  await p.locator('#q').pressSequentially('A-131');
+  t = await main();
+  assert(t.includes('mudou de IBAN') && t.includes('1 encontradas'), 'pesquisa mantém o foco');
+  await p.screenshot({ path: E + '/2-one.png', fullPage: true });
+  await act('edit');
+  await p.fill('#edit-t', 'A-132');
+  await act('save-edit');
+  assert((await main()).includes('A-132') || (await main()).includes('Nada corresponde'));
+  await p.fill('#q', '');
+  await act('hold');
+  await act('undo');
+  assert((await main()).includes('de 2 por verificar'), 'anular: ' + (await main()));
+  /* copiar e cópia de segurança */
+  await act('go', 'pay:paid');
+  await act('copy-list');
+  assert((await p.evaluate(() => navigator.clipboard.readText())).split('\n').length === 3);
+  await act('toggle', 'data');
+  await act('go', 'data:backup');
+  const [dl] = await Promise.all([p.waitForEvent('download'), act('download')]);
+  await dl.saveAs(E + '/copia.json');
+  await act('wipe');
+  await act('wipe-yes');
+  assert((await main()).includes('0 faturas guardadas'));
+  await p.setInputFiles('#restore', E + '/copia.json');
+  await p.waitForSelector('text=Cópia reposta');
+  assert((await main()).includes('4 faturas guardadas'));
+  fs.writeFileSync(E + '/mau.json', '{"v":1,"items":[{"id":"x"}]}');
+  await p.setInputFiles('#restore', E + '/mau.json');
+  await p.waitForSelector('text=Não mudei nada');
+  /* dados estragados no browser */
+  await p.evaluate(() => localStorage.setItem('verificador.v1', '{partido'));
+  await p.reload();
+  assert((await main()).includes('estragados'));
+  assert(await p.evaluate(() => localStorage.getItem('verificador.v1.estragado') === '{partido'));
+  /* exemplo e telemóvel */
+  await act('example-data');
+  await act('go', 'check:supplier');
+  await p.screenshot({ path: E + '/3-supplier.png', fullPage: true });
+  await act('go', 'add:file');
+  await act('example-file');
+  await p.screenshot({ path: E + '/4-example.png', fullPage: true });
+  await p.setViewportSize({ width: 390, height: 800 });
+  for (const g of ['check:table', 'check:one', 'add:single']) {
+    const s = g.split(':')[0];
+    if (!(await p.locator(`[data-arg="${g}"]`).count())) await act('toggle', s);
+    await act('go', g);
+    assert.strictEqual(await p.evaluate(() => document.documentElement.scrollWidth), 390, g);
+  }
+  await act('toggle', 'check');
+  await act('go', 'check:one');
+  await p.screenshot({ path: E + '/5-phone.png' });
+  assert.deepStrictEqual(errors, []);
+  assert.deepStrictEqual(net, []);
+  console.log('PASSOU');
+  await b.close();
+})().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

@@ -1,0 +1,133 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const C = require('../core.js');
+
+const IBAN = 'PT50000201231234567890154';
+const IBAN2 = 'PT50003300000000000000105';
+let id = 0;
+const inv = (o) =>
+  Object.assign(
+    {
+      id: ++id,
+      f: 'Papelaria Exemplo',
+      n: '500000000',
+      t: 'A-' + id,
+      d: '2026-12-0' + ((id % 9) + 1),
+      c: 1000 + id,
+      i: IBAN,
+      status: 'new',
+      okAt: 0,
+      paidOn: ''
+    },
+    o
+  );
+const names = (x, all) => C.check(x, all).map((y) => y.short);
+
+test('valores em vários formatos', () => {
+  for (const [s, c] of [
+    ['1 230,00 €', 123000],
+    ['1.230,00', 123000],
+    ['1,230.00', 123000],
+    ['96.2', 9620],
+    ['-5,00', -500],
+    ['1.230', 123000]
+  ])
+    assert.equal(C.parseAmount(s), c, s);
+  assert.equal(C.parseAmount('a confirmar'), null);
+});
+test('datas: só as que existem', () => {
+  assert.equal(C.parseDate('2/12/2026'), '2026-12-02');
+  assert.equal(C.parseDate('2026-12-02'), '2026-12-02');
+  assert.equal(C.parseDate('31/02/2026'), null);
+});
+test('IBAN e NIF', () => {
+  assert.ok(C.ibanOk('PT50 0002 0123 1234 5678 9015 4'));
+  assert.ok(!C.ibanOk('PT50 0002 0123 1234 5678 9015 5'));
+  assert.ok(C.nifOk('500000000'));
+  assert.ok(!C.nifOk('500000001'));
+});
+test('IBAN diferente do último confirmado', () => {
+  const old = inv({ status: 'paid', okAt: 1 });
+  const now = inv({ i: IBAN2 });
+  assert.ok(names(now, [old, now]).includes('IBAN diferente'));
+  assert.ok(!names(inv({}), [old]).includes('IBAN diferente'));
+});
+test('depois de confirmares o IBAN novo, o antigo passa a alerta', () => {
+  const a = inv({ status: 'paid', okAt: 1 }),
+    b = inv({ status: 'ready', i: IBAN2, okAt: 2 }),
+    c = inv({});
+  assert.ok(names(c, [a, b, c]).includes('IBAN diferente'));
+});
+test('uma fatura retida não serve de referência para o IBAN', () => {
+  const a = inv({ status: 'held', i: IBAN2 }),
+    b = inv({});
+  assert.ok(!names(b, [a, b]).includes('IBAN diferente'));
+});
+test('fatura repetida com o número escrito de outra forma', () => {
+  const a = inv({ t: 'FT 2026/0045' }),
+    b = inv({ t: 'FT2026/45' });
+  assert.ok(names(b, [a, b]).includes('Fatura repetida'));
+  assert.deepEqual(names(a, [a, b]), []);
+});
+test('número parecido em datas diferentes', () => {
+  const a = inv({ t: 'FT 45', d: '2026-11-01' }),
+    b = inv({ t: '2026/45', d: '2026-12-01' });
+  assert.ok(names(b, [a, b]).includes('Número parecido'));
+});
+test('mesmo valor e data', () => {
+  const a = inv({ c: 500, d: '2026-12-01' }),
+    b = inv({ c: 500, d: '2026-12-01' });
+  assert.ok(names(b, [a, b]).includes('Mesmo valor e data'));
+});
+test('campos em falta e linha de total', () => {
+  assert.ok(names(inv({ i: '', d: '' }), []).includes('Faltam dados'));
+  assert.equal(C.judge({ f: 'Total', c: '407,30' }).bad.length, 1);
+  assert.equal(C.judge({ f: 'X Lda', c: 'a confirmar' }).bad.length, 1);
+});
+test('colunas sem ordem fixa, com e sem cabeçalho', () => {
+  const a = C.readTable(C.splitText('02/12/2026\tPapelaria\tFT 45\t184,50 €\t500000000\t' + IBAN));
+  assert.deepEqual(a.map, { f: 1, n: 4, t: 2, d: 0, c: 3, i: 5 });
+  const b = C.readTable(C.splitText('Total;IBAN;Fornecedor;N.º fatura;Data;NIF\n10;' + IBAN + ';X;1;1/1/2026;500000000'));
+  assert.deepEqual(b.map, { f: 2, n: 5, t: 3, d: 4, c: 0, i: 1 });
+  assert.equal(b.rows[0].line, 2);
+});
+test('cópia estragada é recusada', () => {
+  assert.equal(C.cleanStore({ v: 1, items: [{ id: 'x' }] }), null);
+  assert.equal(C.cleanStore({ nada: 1 }), null);
+  assert.equal(C.cleanStore({ v: 1, items: [inv({})] }).items.length, 1);
+});
+
+test('a primeira fatura não é tomada por cabeçalho', () => {
+  const t = C.readTable(C.splitText('Padaria\t1230\tFT 1\nMercearia\t45,00\tFT 2'));
+  assert.equal(t.header, false);
+  assert.equal(t.rows.length, 2);
+});
+test('muitas faturas: verificar tudo é rápido', () => {
+  const all = Array.from({ length: 3000 }, (_, k) => inv({ f: 'Fornecedor ' + (k % 150), n: '', t: 'FT ' + k }));
+  const start = Date.now();
+  C.checkAll(all);
+  assert.ok(Date.now() - start < 1500, Date.now() - start + ' ms');
+});
+test('verificar tudo dá o mesmo que verificar uma a uma', () => {
+  const all = [
+    inv({ status: 'paid', okAt: 1 }),
+    inv({ i: IBAN2 }),
+    inv({ t: 'X 1' }),
+    inv({ t: 'X1' }),
+    inv({ f: 'Outro', n: '' }),
+    inv({ f: 'Nome novo', n: '500000000' }),
+    inv({ status: 'held' })
+  ];
+  const map = C.checkAll(all);
+  for (const x of all) assert.deepEqual(map.get(x.id), C.check(x, all));
+});
+
+test('no exemplo, cada fornecedor tem o seu NIF e o café não tem alertas', () => {
+  const vm = require('node:vm');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../example.js'), 'utf8');
+  const items = vm.runInNewContext(src + ';JSON.stringify(exampleStore().items)');
+  const all = JSON.parse(items);
+  const nifs = new Map(all.map((x) => [x.f, x.n]));
+  assert.equal(new Set(nifs.values()).size, nifs.size);
+  assert.deepEqual(names(all[6], all), []);
+});
