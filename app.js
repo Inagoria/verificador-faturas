@@ -42,7 +42,33 @@ const tsv = (list) =>
       list.map((x) => F.map((k) => safe(k === 'c' ? C.euros(x.c) : String(val(x, k) || '').replace(/[\t\r\n]/g, ' '))).join('\t'))
     )
     .join('\n');
-const backup = () => JSON.stringify(store);
+const secret = (id) => ($(id) ? $(id).value : '');
+/* Derivar a chave demora um instante: entretanto o botão fica parado. */
+async function slowly(job, ids, wrong) {
+  if (ui.busy) return;
+  ui.busy = true;
+  ui.note = null;
+  render();
+  try {
+    await job();
+    ids.forEach((id) => $(id) && ($(id).value = ''));
+  } catch (e) {
+    ui.note = { text: wrong, bad: true };
+  }
+  ui.busy = false;
+  render();
+}
+const restored = (items) => change(items, 'Cópia reposta: ' + many(items.length, 'fatura', 'faturas') + '.');
+function parseCopy(text) {
+  try {
+    return C.cleanStore(JSON.parse(text));
+  } catch (e) {
+    return null;
+  }
+}
+const notACopy = () => {
+  ui.note = { text: 'Esse ficheiro não é uma cópia desta aplicação. Não mudei nada.', bad: true };
+};
 
 const ACTIONS = {
   toggle: (id) => {
@@ -134,12 +160,12 @@ const ACTIONS = {
   'copy-list': () => {
     copy(tsv(filtered(by(ui.sub))), 'Lista copiada. Cola no Excel.');
   },
-  'copy-backup': () => {
-    copy(backup(), 'Cópia copiada. Guarda-a num ficheiro de texto.');
+  'copy-backup': async () => {
+    copy(await backup(), 'Cópia copiada. Guarda-a num ficheiro de texto.');
   },
-  download: () => {
+  download: async () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([backup()], { type: 'application/json' }));
+    a.href = URL.createObjectURL(new Blob([await backup()], { type: 'application/json' }));
     a.download = 'faturas-' + today() + '.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -177,7 +203,85 @@ const ACTIONS = {
     ui.confirmWipe = false;
     ui.recent = [];
     ui.report = null;
-    change([], 'Apagado.');
+    try {
+      localStorage.removeItem(KEY + '.estragado');
+    } catch (e) {
+      /* não havia onde guardar */
+    }
+    if (!vault && !locked) return change([], 'Apagado.');
+    /* Com cifra não há «Anular»: apaga a chave e os dados de vez. */
+    const wasLocked = locked;
+    forget();
+    locked = false;
+    keepLocal(true);
+    if (wasLocked) go('add', 'file');
+    ui.note = { text: 'Apagado.' };
+  },
+  unlock: () => {
+    const password = secret('pw-unlock');
+    if (password) slowly(() => unlock(password), ['pw-unlock'], 'Palavra-passe errada, ou os dados foram alterados.');
+  },
+  lock: async () => {
+    /* Acaba primeiro de gravar o que houver. */
+    await writing;
+    await window.DataFile.sync();
+    lock();
+    render();
+  },
+  protect: () => {
+    const password = secret('pw-new');
+    if (password.length < 8 || password !== secret('pw-again')) {
+      ui.note = {
+        text: password.length < 8 ? 'A palavra-passe precisa de pelo menos 8 caracteres.' : 'As duas não são iguais.',
+        bad: true
+      };
+      return;
+    }
+    slowly(
+      async () => {
+        await protect(password);
+        ui.note = { text: 'Feito. Os dados estão cifrados. Apaga as cópias antigas, que continuam legíveis.' };
+      },
+      ['pw-new', 'pw-again'],
+      'Não consegui cifrar neste browser.'
+    );
+  },
+  unprotect: () => {
+    const password = secret('pw-off');
+    if (password)
+      slowly(
+        async () => {
+          await unprotect(password);
+          ui.note = { text: 'Palavra-passe retirada. Os dados deixaram de estar cifrados.' };
+        },
+        ['pw-off'],
+        'Palavra-passe errada. Não mudei nada.'
+      );
+  },
+  'file-unlock': () => {
+    const password = secret('pw-file');
+    if (password)
+      slowly(() => window.DataFile.unlockFile(password), ['pw-file'], 'Palavra-passe errada, ou o ficheiro foi alterado.');
+  },
+  'restore-unlock': () => {
+    const password = secret('pw-restore');
+    if (!password) return;
+    slowly(
+      async () => {
+        const opened = await window.Cifra.unlock(password, ui.restoring);
+        const data = parseCopy(opened.text);
+        ui.restoring = null;
+        if (!data) return notACopy();
+        /* Uma cópia cifrada não passa a ficar legível no browser. */
+        if (!vault) await adopt(opened.vault);
+        restored(data.items);
+      },
+      ['pw-restore'],
+      'Palavra-passe errada, ou a cópia foi alterada. Não mudei nada.'
+    );
+  },
+  'restore-cancel': () => {
+    ui.restoring = null;
   },
   undo: () => {
     if (!undo) return;
@@ -221,14 +325,21 @@ async function readFile(file) {
 }
 async function restore(file) {
   if (!file) return;
-  let data = null;
-  try {
-    data = C.cleanStore(JSON.parse(await file.text()));
-  } catch (e) {
-    /* tratado em baixo */
+  ui.note = null;
+  ui.restoring = null;
+  let text = await file.text();
+  if (window.Cifra.isSealed(text)) {
+    try {
+      text = await window.Cifra.open(vault, text);
+    } catch (e) {
+      ui.restoring = text;
+      render();
+      return;
+    }
   }
-  if (data) change(data.items, 'Cópia reposta: ' + many(data.items.length, 'fatura', 'faturas') + '.');
-  else ui.note = { text: 'Esse ficheiro não é uma cópia desta aplicação. Não mudei nada.', bad: true };
+  const data = parseCopy(text);
+  if (data) restored(data.items);
+  else notACopy();
   render();
 }
 
@@ -274,6 +385,10 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
+  if (e.target.dataset.enter) {
+    ACTIONS[e.target.dataset.enter]();
+    return;
+  }
   if (e.target.dataset.form === 'one-') {
     ACTIONS['add-one']();
     render();
@@ -296,16 +411,11 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
 }
 /* Outra janela aberta na mesma aplicação mudou os dados. */
 window.addEventListener('storage', (e) => {
-  if (e.key === KEY) {
-    store = { v: 1, items: [] };
-    undo = null;
-    load();
-    render();
-  }
+  if (e.key === KEY) reread().then(render);
 });
 
 function start(saved) {
-  if (saved && saved.sub && TITLES[saved.sub]) ui = Object.assign(ui, saved);
+  if (saved && saved.sub && TITLES[saved.sub]) ui = Object.assign(ui, saved, { busy: false });
   load();
   render();
   window.DataFile.start(dataFileHost);

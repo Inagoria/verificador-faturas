@@ -29,7 +29,7 @@ const SECTIONS = [
       ['paid', 'Registo de pagas']
     ]
   ],
-  ['data', 'Os meus dados', [['backup', 'Cópia de segurança']]]
+  ['data', 'Os meus dados', [['backup', 'Palavra-passe e cópias']]]
 ];
 const TITLES = {
   file: ['Importar ficheiro', 'Excel (.xlsx) ou CSV. As colunas são reconhecidas e tu confirmas antes de adicionar.'],
@@ -41,7 +41,7 @@ const TITLES = {
   ready: ['Pronto a pagar', 'Só chega aqui o que validaste. Depois de pagares, marca como paga.'],
   held: ['Retidas', 'Não pagar até esclareceres. Podes voltar a verificá-las.'],
   paid: ['Registo de pagas', 'O que já pagaste. É com isto que as faturas novas são comparadas.'],
-  backup: ['Cópia de segurança', 'Onde ficam as faturas e como não as perder.']
+  backup: ['Palavra-passe e cópias', 'Onde ficam as faturas e como não as perder.']
 };
 
 let checked = new Map();
@@ -99,7 +99,13 @@ function side() {
   const counts = { add: '', check: pending.length || '', pay: ready.length || '', data: '' };
   const flagged = pending.filter((x) => level(x)).sort(SORTS.alert);
   let h =
-    '<div class="brand"><strong>Verificador de faturas</strong><span class="mut small">Os dados ficam neste browser</span></div>';
+    '<div class="brand"><strong>Verificador de faturas</strong><span class="mut small">' +
+    (vault || locked ? 'Dados cifrados neste browser' : 'Os dados ficam neste browser') +
+    '</span></div>';
+  if (locked) {
+    $('side').innerHTML = h;
+    return;
+  }
   for (const [id, label, subs] of SECTIONS) {
     const open = ui.open[id];
     h +=
@@ -168,7 +174,65 @@ function side() {
         ? 'Gravado em ' + esc(file.name) + ' às ' + file.at
         : '<span class="red">Ficheiro por resolver</span>') +
       '</div>';
+  if (vault) h += '<div style="padding:8px 8px 0">' + btn('lock', 'Bloquear', 'sm') + '</div>';
   $('side').innerHTML = h;
+}
+
+/* ---- Palavra-passe ---- */
+const secretField = (id, label, enter, fresh) =>
+  '<div><label for="' +
+  id +
+  '">' +
+  label +
+  '</label><input type="password" id="' +
+  id +
+  '" data-enter="' +
+  enter +
+  '" autocomplete="' +
+  (fresh ? 'new-password' : 'current-password') +
+  '"></div>';
+const busyBtn = (act, label) =>
+  ui.busy ? '<button type="button" class="primary" disabled>Um momento…</button>' : btn(act, label, 'primary');
+const askSecret = (title, text, id, act, label, extra) =>
+  '<div class="card secret"><h2>' +
+  title +
+  '</h2><p class="mut">' +
+  text +
+  '</p>' +
+  secretField(id, 'Palavra-passe', act) +
+  '<p class="bar">' +
+  busyBtn(act, label) +
+  (extra || '') +
+  '</p></div>';
+
+function lockedView() {
+  let h = '<div><h1>Faturas protegidas</h1><p class="mut">Escreve a palavra-passe para as abrir.</p></div>';
+  if (ui.note) h += '<div class="note bad" role="alert"><span>' + esc(ui.note.text) + '</span></div>';
+  h += askSecret('Desbloquear', 'Sem a palavra-passe não há forma de as recuperar.', 'pw-unlock', 'unlock', 'Desbloquear');
+  h +=
+    '<div class="card"><h2>Esqueci-me da palavra-passe</h2><p class="mut">Só podes apagar o que está neste browser e começar de novo. O ficheiro no computador não é apagado.</p><p class="bar">' +
+    (ui.confirmWipe ? btn('wipe-yes', 'Sim, apagar tudo') + btn('wipe-no', 'Não') : btn('wipe', 'Apagar tudo…')) +
+    '</p></div>';
+  return h;
+}
+function passwordCard() {
+  if (!vault)
+    return (
+      '<div class="card secret"><h2>Proteger com palavra-passe</h2><p class="mut">Cifra o que fica neste browser, o ficheiro no computador e as cópias que fizeres a partir de agora. <strong>Se a esqueceres, não há recuperação.</strong> Cópias antigas continuam legíveis: apaga-as.</p>' +
+      secretField('pw-new', 'Palavra-passe (pelo menos 8 caracteres)', 'protect', true) +
+      secretField('pw-again', 'Repete a palavra-passe', 'protect', true) +
+      '<p class="bar">' +
+      busyBtn('protect', 'Cifrar os meus dados') +
+      '</p></div>'
+    );
+  return (
+    '<div class="card secret"><h2>Dados cifrados</h2><p class="mut">A palavra-passe é pedida cada vez que abres a aplicação. Para a mudar, retira-a e cria outra.</p>' +
+    secretField('pw-off', 'Palavra-passe atual', 'unprotect') +
+    '<p class="bar">' +
+    busyBtn('unprotect', 'Retirar a palavra-passe') +
+    btn('lock', 'Bloquear agora') +
+    '</p></div>'
+  );
 }
 
 function toolbar() {
@@ -659,7 +723,7 @@ function dataFileNotice() {
       btn('file-use-file', 'Usar o ficheiro', 'sm') + btn('file-use-browser', 'Usar o que está aqui', 'sm')
     ];
   if (f.status === 'invalid')
-    return [name + ' não é um ficheiro desta aplicação. Não lhe toquei.', btn('file-off', 'Desligar', 'sm')];
+    return [name + ' não é um ficheiro desta aplicação, ou foi alterado. Não lhe toquei.', btn('file-off', 'Desligar', 'sm')];
   if (f.status === 'error')
     return [
       'Não consegui ler ou gravar ' + name + '. Foi movido ou apagado?',
@@ -686,12 +750,14 @@ function dataFileCard() {
   h +=
     '<p class="mut">' +
     (f.status === 'ok' ? 'A gravar em <strong>' + esc(f.name) + '</strong>. Última vez às ' + f.at + '.' : esc(f.name)) +
-    ' O ficheiro não é cifrado.</p>';
+    (vault || f.status === 'password' ? ' O ficheiro é cifrado.' : ' O ficheiro não é cifrado.') +
+    '</p>';
   return h + '<p class="bar">' + btn('file-off', 'Deixar de gravar neste ficheiro') + '</p></div>';
 }
 
 function dataView() {
   let h =
+    passwordCard() +
     dataFileCard() +
     '<div class="card"><h2>Guardar</h2><p class="mut">' +
     many(store.items.length, 'fatura guardada', 'faturas guardadas') +
@@ -711,6 +777,16 @@ function dataView() {
 }
 
 function render() {
+  /* O que se está a escrever numa caixa de palavra-passe sobrevive a um redesenho (e só aí fica). */
+  const typed = Array.from(document.querySelectorAll('input[type="password"]'), (i) => [i.id, i.value]);
+  const restoreTyped = () => typed.forEach(([id, value]) => $(id) && ($(id).value = value));
+  if (locked) {
+    side();
+    $('main').innerHTML = lockedView();
+    restoreTyped();
+    if (!ui.busy && $('pw-unlock')) $('pw-unlock').focus({ preventScroll: true });
+    return;
+  }
   /* Só volta a verificar quando os dados mudam, não a cada letra da pesquisa. */
   if (checkedFor !== store.items) {
     checked = C.checkAll(store.items);
@@ -721,6 +797,24 @@ function render() {
   side();
   let h = '<div><h1>' + TITLES[ui.sub][0] + '</h1><p class="mut">' + TITLES[ui.sub][1] + '</p></div>';
   if (storageProblem) h += '<div class="note bad" role="alert">' + esc(storageProblem) + '</div>';
+  if (window.DataFile.state.status === 'password')
+    h += askSecret(
+      esc(window.DataFile.state.name) + ' está cifrado',
+      'Escreve a palavra-passe do ficheiro. Passa a proteger também o que está neste browser.',
+      'pw-file',
+      'file-unlock',
+      'Abrir o ficheiro',
+      btn('file-off', 'Desligar')
+    );
+  if (ui.restoring)
+    h += askSecret(
+      'A cópia está cifrada',
+      'Escreve a palavra-passe com que foi feita.',
+      'pw-restore',
+      'restore-unlock',
+      'Repor a cópia',
+      btn('restore-cancel', 'Cancelar')
+    );
   const notice = dataFileNotice();
   if (notice) h += '<div class="note bad" role="alert"><span>' + notice[0] + '</span>' + notice[1] + '</div>';
   if (ui.note)
@@ -743,6 +837,7 @@ function render() {
             ? payView()
             : dataView();
   $('main').innerHTML = h;
+  restoreTyped();
   if (ui.jump) {
     ui.jump = false;
     $('main').scrollIntoView();

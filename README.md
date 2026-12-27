@@ -26,7 +26,18 @@ No GitHub, **Code → Download ZIP**, extrai e abre `index.html` no browser. Par
 
 ## Os teus dados
 
-Ficam no browser onde os meteste (e, se quiseres, num ficheiro teu), sem cifra. Limpar o histórico ou os dados do site apaga-os: guarda cópias em **Os meus dados**. A aplicação não faz pedidos para fora.
+Ficam no browser onde os meteste (e, se quiseres, num ficheiro teu). Limpar o histórico ou os dados do site apaga-os: guarda cópias em **Os meus dados**. A aplicação não envia os teus dados para lado nenhum.
+
+## Palavra-passe (opcional)
+
+[Mapa do percurso da informação](docs/mapa.svg).
+
+
+Em **Os meus dados** podes cifrar o que fica no browser, o ficheiro no computador e as cópias de segurança (AES-GCM 256, chave derivada com PBKDF2-SHA256, 600 000 voltas). A palavra-passe não é guardada: **se a esqueceres, não há recuperação**.
+
+**Protege:** quem abrir o ficheiro ou uma cópia (pasta partilhada, pen, email) ou procurar nos dados do browser não lê as faturas; um ficheiro alterado é recusado.
+
+**Não protege:** um computador com software malicioso; quem usar a aplicação enquanto está desbloqueada; uma palavra-passe curta ou fácil de adivinhar; o que copiares para o Excel; cópias, linhas coladas ou ficheiros importados que já existiam sem cifra (apaga-os).
 
 ## Ficheiro no computador (Chrome e Edge)
 
@@ -44,6 +55,7 @@ Lê a primeira folha do ficheiro; não lê `.xls` antigo nem PDF. Não faz pagam
 | `xlsx.js` | leitura de ficheiros Excel |
 | `store.js` | o que se guarda no browser e como muda |
 | `datafile.js` | o ficheiro de dados no computador |
+| `cifra.js` | cifra com palavra-passe |
 | `views.js` | o que aparece no ecrã |
 | `app.js` | o que acontece quando carregas ou escreves |
 | `example.js` | faturas inventadas para experimentar |
@@ -52,7 +64,7 @@ Sem bibliotecas nem passo de construção.
 
 ## Testes
 
-- `npm test`: regras e leitura de Excel (só precisa do Node)
+- `npm test`: regras, leitura de Excel e cifra (só precisa do Node)
 - `npm install && npm run test:browser`: usa a aplicação num browser (instala o Playwright)
 
 Feita com apoio de IA. O tipo de letra IBM Plex Sans tem licença própria em `fonts/LICENSE.txt`.

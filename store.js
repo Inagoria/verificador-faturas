@@ -41,42 +41,156 @@ let ui = {
   editing: null,
   edit: {},
   confirmWipe: false,
+  restoring: null,
+  busy: false,
   copyText: '',
   note: null
 };
 let undo = null;
 
+/* Cifra: vault é a chave em uso; oldVault serve só para reescrever o que ficou com a anterior. */
+const Cifra = window.Cifra;
+let vault = null;
+let oldVault = null;
+let locked = false;
+let writing = Promise.resolve();
+
+const stored = () => {
+  try {
+    return localStorage.getItem(KEY);
+  } catch (e) {
+    return null;
+  }
+};
+/* Lê o texto (já decifrado) para a memória. Se estiver estragado, guarda o original à parte. */
+function take(text, raw) {
+  let data = null;
+  try {
+    data = C.cleanStore(JSON.parse(text));
+  } catch (e) {
+    /* tratado em baixo */
+  }
+  if (data) store = data;
+  else {
+    localStorage.setItem(KEY + '.estragado', raw);
+    storageProblem =
+      'Os dados guardados neste browser estavam estragados. Guardei-os à parte e comecei vazio: repõe uma cópia de segurança.';
+  }
+}
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return;
-    let data = null;
-    try {
-      data = C.cleanStore(JSON.parse(raw));
-    } catch (e) {
-      /* tratado em baixo */
-    }
-    if (data) store = data;
-    else {
-      localStorage.setItem(KEY + '.estragado', raw);
-      storageProblem =
-        'Os dados guardados neste browser estavam estragados. Guardei-os à parte e comecei vazio: repõe uma cópia de segurança.';
-    }
+    if (Cifra.isSealed(raw)) locked = true;
+    else take(raw, raw);
   } catch (e) {
     storageProblem = 'Este browser não me deixa guardar dados. O que fizeres perde-se ao fechar a página.';
   }
 }
 function save() {
-  keepLocal();
+  keepLocal().then(() => window.DataFile.sync());
+}
+/* removing: só quando se retira a palavra-passe é que texto legível pode substituir texto cifrado. */
+function keepLocal(removing) {
+  const text = JSON.stringify(store);
+  const key = vault;
+  const put = (out) => {
+    try {
+      localStorage.setItem(KEY, out);
+    } catch (e) {
+      failed();
+    }
+  };
+  const failed = () => {
+    storageProblem = 'Não consegui guardar neste browser. Faz já uma cópia de segurança.';
+  };
+  if (!key) {
+    /* Sem cifra grava logo. Outra janela pode ter acabado de cifrar: aí não escreve por cima. */
+    if (removing || !Cifra.isSealed(stored())) put(text);
+    return writing;
+  }
+  writing = writing.then(() => Cifra.seal(key, text)).then(put, failed);
+  return writing;
+}
+
+/* ---- Palavra-passe ---- */
+/* Esquece tudo o que está em memória. */
+function forget() {
+  store = { v: 1, items: [] };
+  undo = null;
+  vault = oldVault = null;
+  Object.assign(ui, { paste: '', file: null, fileName: '', map: {}, report: null, one: {}, recent: [], edit: {} });
+  Object.assign(ui, { editing: null, copyText: '', note: null, q: '', restoring: null });
+}
+function lock() {
+  forget();
+  checked = new Map();
+  checkedFor = null;
+  ui.confirmWipe = false;
+  locked = true;
+}
+async function unlock(password) {
+  const raw = stored();
+  const opened = await Cifra.unlock(password, raw);
+  vault = opened.vault;
+  locked = false;
+  take(opened.text, raw);
   window.DataFile.sync();
 }
-function keepLocal() {
+/* A partir daqui é esta chave que cifra o browser, o ficheiro e as cópias. */
+function adopt(next) {
+  oldVault = vault;
+  vault = next;
   try {
-    localStorage.setItem(KEY, JSON.stringify(store));
+    /* Os dados estragados que ficaram de parte também não podem continuar legíveis. */
+    const broken = localStorage.getItem(KEY + '.estragado');
+    if (broken && !Cifra.isSealed(broken)) Cifra.seal(next, broken).then((out) => localStorage.setItem(KEY + '.estragado', out));
   } catch (e) {
-    storageProblem = 'Não consegui guardar neste browser. Faz já uma cópia de segurança.';
+    /* keepLocal avisa que não consegue guardar */
   }
+  return keepLocal();
 }
+async function protect(password) {
+  await adopt(await Cifra.create(password));
+  window.DataFile.sync();
+}
+async function unprotect(password) {
+  /* Confirma a palavra-passe antes de deixar tudo legível. */
+  await Cifra.unlock(password, stored());
+  await writing;
+  oldVault = vault;
+  vault = null;
+  keepLocal(true);
+  window.DataFile.sync();
+}
+/* Outra janela mudou o que está guardado. */
+async function reread() {
+  const raw = stored();
+  if (locked) {
+    if (!Cifra.isSealed(raw)) {
+      locked = false;
+      load();
+    }
+    return;
+  }
+  if (Cifra.isSealed(raw)) {
+    try {
+      take(await Cifra.open(vault, raw), raw);
+      undo = null;
+    } catch (e) {
+      lock();
+    }
+    return;
+  }
+  if (vault) vault = oldVault = null; /* retiraram a palavra-passe */
+  store = { v: 1, items: [] };
+  undo = null;
+  load();
+}
+const backup = async () => {
+  const text = JSON.stringify(store);
+  return vault ? Cifra.seal(vault, text) : text;
+};
 /* Toda a alteração passa por aqui: guarda e permite anular a última. */
 function change(items, message) {
   undo = store.items;
@@ -97,7 +211,22 @@ const dataFileHost = {
     keepLocal();
     ui.note = { text: 'Atualizei a partir do ficheiro no computador.', undo: true };
   },
-  changed: () => render()
+  changed: () => render(),
+  locked: () => locked,
+  vault: () => vault,
+  adopt,
+  /* Abre o ficheiro cifrado com a chave atual ou com a anterior. */
+  open: async (text) => {
+    for (const key of [vault, oldVault]) {
+      if (!key) continue;
+      try {
+        return { text: await Cifra.open(key, text), current: key === vault };
+      } catch (e) {
+        /* não é desta chave */
+      }
+    }
+    return null;
+  }
 };
 
 const by = (s) => store.items.filter((x) => x.status === s);

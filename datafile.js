@@ -3,6 +3,7 @@
 (function (root) {
   'use strict';
   const C = root.Core || require('./core.js');
+  const Cifra = root.Cifra || require('./cifra.js');
 
   const canon = (items) => JSON.stringify(C.cleanStore({ v: 1, items }).items);
 
@@ -39,7 +40,7 @@
 
   const supported = typeof root.showSaveFilePicker === 'function' && root.self === root.top;
   const TYPES = [{ description: 'Dados do verificador', accept: { 'application/json': ['.json'] } }];
-  /* off, ok, locked (falta autorizar), conflict, invalid, error */
+  /* off, ok, locked (falta autorizar), password (cifrado com outra chave), conflict, invalid, error */
   const state = { supported, status: 'off', name: '', at: '' };
   let link = null;
   let host = null;
@@ -84,30 +85,65 @@
     host.changed();
   }
 
+  /* Do último acerto guarda-se só a impressão digital, nunca as faturas. Devolve o lado que não mudou. */
+  async function unchanged(text, items) {
+    if (link.synced === null) return null;
+    let theirs = '';
+    try {
+      theirs = canon(JSON.parse(text).items);
+    } catch (e) {
+      /* não é um ficheiro nosso: decide() trata disso */
+    }
+    for (const side of [theirs, canon(items)]) if (side && (await Cifra.digest(side)) === link.synced) return side;
+    return '';
+  }
+  async function write(items) {
+    const key = host.vault();
+    const text = JSON.stringify({ v: 1, items });
+    const sealed = key ? await Cifra.seal(key, text) : text;
+    const out = await link.handle.createWritable();
+    await out.write(sealed);
+    await out.close();
+  }
+
   /* prefer: 'file' ou 'browser', para resolver um conflito. */
   async function run(prefer) {
     await recall();
-    if (!link) return;
+    if (!link || host.locked()) return;
     try {
       if ((await link.handle.queryPermission({ mode: 'readwrite' })) !== 'granted') return set('locked');
-      const text = await (await link.handle.getFile()).text();
-      const result = decide(text, link.synced, host.items());
+      let text = await (await link.handle.getFile()).text();
+      /* stale: o ficheiro não está cifrado como devia (ou está e já não devia). */
+      let stale = false;
+      if (Cifra.isSealed(text)) {
+        const opened = await host.open(text);
+        if (!opened) return set(Cifra.sameKey(host.vault(), text) ? 'invalid' : 'password');
+        text = opened.text;
+        stale = !opened.current;
+      } else stale = !!host.vault() && !!text.trim();
+      const known = await unchanged(text, host.items());
+      if (host.locked()) return;
+      const items = host.items();
+      const result = decide(text, known, items);
       let action = result.action;
       if (action === 'conflict' && prefer) action = prefer === 'file' ? 'load' : 'write';
       if (action === 'invalid' || action === 'conflict') return set(action);
-      if (action === 'load') host.load(result.data.items);
-      if (action === 'write') {
-        const items = host.items();
-        const out = await link.handle.createWritable();
-        await out.write(JSON.stringify({ v: 1, items }));
-        await out.close();
-        link.synced = canon(items);
-      } else link.synced = canon(result.data.items);
+      const next = action === 'write' ? items : result.data.items;
+      if (action === 'load') host.load(next);
+      if (action === 'write' || stale) await write(next);
+      link.synced = await Cifra.digest(canon(next));
       await remember();
       set('ok');
     } catch (e) {
       set('error');
     }
+  }
+  /* A palavra-passe do ficheiro passa a ser a da aplicação. Falha se estiver errada. */
+  async function unlockFile(password) {
+    const text = await (await link.handle.getFile()).text();
+    const opened = await Cifra.unlock(password, text);
+    await host.adopt(opened.vault);
+    return sync();
   }
   /* Uma leitura ou escrita de cada vez, também entre janelas abertas. */
   function sync(prefer) {
@@ -151,5 +187,5 @@
     return sync();
   }
 
-  root.DataFile = { state, start, sync, connect, authorize, disconnect };
+  root.DataFile = { state, start, sync, connect, authorize, disconnect, unlockFile };
 })(this);
