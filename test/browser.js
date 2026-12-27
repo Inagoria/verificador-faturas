@@ -121,6 +121,37 @@ const url = require('url').pathToFileURL(path.join(__dirname, '..', 'index.html'
   await p.reload();
   assert((await main()).includes('estragados'));
   assert(await p.evaluate(() => localStorage.getItem('verificador.v1.estragado') === '{partido'));
+  /* lembrete da cópia: aparece, adia-se, e descarregar resolve */
+  const aged = (m) =>
+    p.evaluate((x) => {
+      const day = 86400000,
+        now = Date.now();
+      localStorage.setItem('verificador.v1.copia', JSON.stringify({ at: x.at && now - x.at * day, since: now - x.since * day }));
+    }, m);
+  const reminder = () => p.locator('.note.warn').count();
+  await act('go', 'add:file');
+  await act('example-data');
+  assert.strictEqual(await reminder(), 0, 'não incomoda logo no início');
+  await aged({ at: 0, since: 2 });
+  await p.reload();
+  assert((await p.locator('.note.warn').innerText()).includes('Ainda não tens nenhuma cópia'));
+  await p.screenshot({ path: E + '/6-copia.png' });
+  await act('copy-later');
+  await p.reload();
+  assert.strictEqual(await reminder(), 0, 'adiado');
+  await aged({ at: 20, since: 8 });
+  await p.reload();
+  assert((await p.locator('.note.warn').innerText()).includes('Última cópia'));
+  await Promise.all([p.waitForEvent('download'), act('download')]);
+  await p.waitForSelector('text=Cópia descarregada');
+  assert.strictEqual(await reminder(), 0, 'resolvido');
+  await act('toggle', 'data');
+  await act('go', 'data:backup');
+  assert((await main()).includes('Está atualizada'));
+  await p.screenshot({ path: E + '/7-dados.png' });
+  await act('wipe');
+  await act('wipe-yes');
+
   /* faturas antigas: ensinam os IBAN, e valem os mais recentes */
   await act('go', 'add:paste');
   const row = (n, d, i) => ['Oficina Antiga', '500000174', n, d, '10,00', i].join('\t');
@@ -166,6 +197,7 @@ const url = require('url').pathToFileURL(path.join(__dirname, '..', 'index.html'
   assert.deepStrictEqual(errors, []);
   assert.deepStrictEqual(net, []);
   console.log('PASSOU');
+  if (process.env.VER) console.log(E);
   await b.close();
 })().catch((e) => {
   console.error(e.message);

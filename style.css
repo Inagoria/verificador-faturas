@@ -420,3 +420,7 @@ mark.amb {
     padding-bottom: 4px;
   }
 }
+.note.warn {
+  background: var(--ambbg);
+  color: var(--amb);
+}

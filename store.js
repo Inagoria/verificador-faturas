@@ -87,7 +87,29 @@ function load() {
     storageProblem = 'Este browser não me deixa guardar dados. O que fizeres perde-se ao fechar a página.';
   }
 }
+/* ---- Cópias de segurança: só datas, nada das faturas ---- */
+const COPY_KEY = KEY + '.copia';
+function copyMeta() {
+  try {
+    const m = JSON.parse(localStorage.getItem(COPY_KEY)) || {};
+    return { at: Number(m.at) || 0, since: Number(m.since) || 0, later: Number(m.later) || 0 };
+  } catch (e) {
+    return { at: 0, since: 0, later: 0 };
+  }
+}
+function setCopyMeta(change) {
+  try {
+    localStorage.setItem(COPY_KEY, JSON.stringify(Object.assign(copyMeta(), change)));
+  } catch (e) {
+    /* sem onde guardar já há outro aviso */
+  }
+}
+const copied = () => setCopyMeta({ at: Date.now(), since: 0, later: 0 });
+const uncopied = () => copyMeta().since || setCopyMeta({ since: Date.now() });
+const copyDue = () => !locked && window.DataFile.state.status === 'off' && C.copyDue(copyMeta(), store.items.length, Date.now());
+
 function save() {
+  uncopied();
   keepLocal().then(() => window.DataFile.sync());
 }
 /* removing: só quando se retira a palavra-passe é que texto legível pode substituir texto cifrado. */
@@ -152,6 +174,8 @@ function adopt(next) {
 }
 async function protect(password) {
   await adopt(await Cifra.create(password));
+  /* As cópias antigas são para apagar: falta uma nova, já cifrada. */
+  setCopyMeta({ at: 0, since: Date.now(), later: 0 });
   window.DataFile.sync();
 }
 async function unprotect(password) {
@@ -211,7 +235,11 @@ const dataFileHost = {
     keepLocal();
     ui.note = { text: 'Atualizei a partir do ficheiro no computador.', undo: true };
   },
-  changed: () => render(),
+  changed: () => {
+    /* O ficheiro no computador também é uma cópia. */
+    if (window.DataFile.state.status === 'ok') copied();
+    render();
+  },
   locked: () => locked,
   vault: () => vault,
   adopt,

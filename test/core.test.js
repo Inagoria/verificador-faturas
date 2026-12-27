@@ -132,6 +132,19 @@ test('no exemplo, cada fornecedor tem o seu NIF o café é novo e a papelaria n�
   assert.deepEqual(names(all[6], all), ['Fornecedor novo']);
   assert.deepEqual(names(all[7], all), []);
 });
+test('lembrete da cópia de segurança', () => {
+  const now = 1e12,
+    ago = (days) => now - days * C.DAY;
+  const due = (meta, count = 3) => C.copyDue(Object.assign({ at: 0, since: 0, later: 0 }, meta), count, now);
+  assert.ok(!due({}), 'sem alterações');
+  assert.ok(!due({ since: ago(2) }, 0), 'sem faturas');
+  assert.ok(!due({ since: ago(0.5) }), 'acabou de começar');
+  assert.ok(due({ since: ago(1) }), 'nunca copiou, passou um dia');
+  assert.ok(due({ since: now }, 10), 'nunca copiou, já são muitas');
+  assert.ok(!due({ at: ago(20), since: ago(6) }, 50));
+  assert.ok(due({ at: ago(20), since: ago(7) }));
+  assert.ok(!due({ since: ago(9), later: now + 1 }), 'adiado');
+});
 test('fornecedor novo: avisa até confirmares uma conta', () => {
   const a = inv({}),
     b = inv({});

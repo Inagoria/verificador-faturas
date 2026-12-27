@@ -58,6 +58,10 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await sees('A gravar em');
     assert.strictEqual((await read()).length, 8);
 
+    /* o ficheiro conta como cópia de segurança: sem lembrete */
+    const meta = await page.evaluate(() => JSON.parse(localStorage.getItem('verificador.v1.copia')));
+    assert(meta.at && !meta.since);
+
     /* cada alteração chega ao ficheiro */
     await act('go', 'check:table');
     await act('ok-clean');

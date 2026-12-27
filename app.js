@@ -58,7 +58,10 @@ async function slowly(job, ids, wrong) {
   ui.busy = false;
   render();
 }
-const restored = (items) => change(items, 'Cópia reposta: ' + many(items.length, 'fatura', 'faturas') + '.');
+const restored = (items) => {
+  change(items, 'Cópia reposta: ' + many(items.length, 'fatura', 'faturas') + '.');
+  setCopyMeta({ since: 0 });
+};
 function parseCopy(text) {
   try {
     return C.cleanStore(JSON.parse(text));
@@ -164,7 +167,12 @@ const ACTIONS = {
     copy(tsv(filtered(by(ui.sub))), 'Lista copiada. Cola no Excel.');
   },
   'copy-backup': async () => {
-    copy(await backup(), 'Cópia copiada. Guarda-a num ficheiro de texto.');
+    await copy(await backup(), 'Cópia copiada. Guarda-a num ficheiro de texto.');
+    /* Dentro do Claude é a única forma de ter uma cópia; nos outros sítios só conta a descarregada. */
+    if (inClaude) {
+      copied();
+      render();
+    }
   },
   download: async () => {
     const a = document.createElement('a');
@@ -172,6 +180,12 @@ const ACTIONS = {
     a.download = 'faturas-' + today() + '.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    copied();
+    ui.note = { text: 'Cópia descarregada: ' + a.download + '. Confirma que está na pasta das transferências.' };
+    render();
+  },
+  'copy-later': () => {
+    setCopyMeta({ later: Date.now() + 7 * C.DAY });
   },
   wipe: () => {
     ui.confirmWipe = true;
@@ -208,6 +222,7 @@ const ACTIONS = {
     ui.report = null;
     try {
       localStorage.removeItem(KEY + '.estragado');
+      localStorage.removeItem(COPY_KEY);
     } catch (e) {
       /* não havia onde guardar */
     }
@@ -420,6 +435,8 @@ window.addEventListener('storage', (e) => {
 function start(saved) {
   if (saved && saved.sub && TITLES[saved.sub]) ui = Object.assign(ui, saved, { busy: false });
   load();
+  /* Dados de antes de haver lembrete: conta a partir de hoje. */
+  if (store.items.length && !copyMeta().at) uncopied();
   render();
   window.DataFile.start(dataFileHost);
 }

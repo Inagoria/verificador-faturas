@@ -758,13 +758,21 @@ function dataFileCard() {
   return h + '<p class="bar">' + btn('file-off', 'Deixar de gravar neste ficheiro') + '</p></div>';
 }
 
+function copyStatus() {
+  const m = copyMeta();
+  if (!m.at) return 'Ainda não tens nenhuma cópia de segurança.';
+  const day = new Date(m.at).toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return 'Última cópia: ' + day + (m.since ? '. Já mudaste faturas depois disso.' : '. Está atualizada.');
+}
 function dataView() {
   let h =
     passwordCard() +
     dataFileCard() +
     '<div class="card"><h2>Guardar</h2><p class="mut">' +
     many(store.items.length, 'fatura guardada', 'faturas guardadas') +
-    ' neste browser.</p><p class="bar">' +
+    ' neste browser. ' +
+    (store.items.length ? copyStatus() : '') +
+    '</p><p class="bar">' +
     (inClaude ? '' : btn('download', 'Guardar num ficheiro', 'primary')) +
     btn('copy-backup', 'Copiar como texto') +
     '</p>' +
@@ -818,6 +826,14 @@ function render() {
       'Repor a cópia',
       btn('restore-cancel', 'Cancelar')
     );
+  if (copyDue())
+    h +=
+      '<div class="note warn" role="status"><span>' +
+      copyStatus() +
+      ' Se limpares o browser, perdes estas faturas.</span><span class="actions">' +
+      (inClaude ? btn('go', 'Fazer uma cópia', 'sm', 'data:backup') : btn('download', 'Guardar cópia agora', 'sm')) +
+      btn('copy-later', 'Lembrar daqui a uma semana', 'sm') +
+      '</span></div>';
   const notice = dataFileNotice();
   if (notice) h += '<div class="note bad" role="alert"><span>' + notice[0] + '</span>' + notice[1] + '</div>';
   if (ui.note)

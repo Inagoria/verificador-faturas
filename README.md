@@ -31,7 +31,7 @@ Abre o [site](https://inagoria.github.io/verificador-faturas/), ou faz **Code �
 
 ## Os teus dados
 
-Ficam no browser onde os meteste (e, se quiseres, num ficheiro teu). Limpar o histórico ou os dados do site apaga-os: guarda cópias em **Os meus dados**. A aplicação não envia os teus dados para lado nenhum.
+Ficam no browser onde os meteste (e, se quiseres, num ficheiro teu). Limpar o histórico ou os dados do site apaga-os: guarda cópias em **Os meus dados**, ou liga um ficheiro. Se tiveres alterações sem cópia, a aplicação lembra-te. A aplicação não envia os teus dados para lado nenhum.
 
 ## Palavra-passe (opcional)
 

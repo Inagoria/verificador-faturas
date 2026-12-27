@@ -365,7 +365,17 @@
     return { v: 1, items };
   }
 
+  /* Lembrar a cópia de segurança? since: primeira alteração sem cópia; at: última cópia; later: adiado até. */
+  const DAY = 86400000;
+  function copyDue(meta, count, now) {
+    if (!count || !meta.since || now < (meta.later || 0)) return false;
+    const waited = now - meta.since;
+    return meta.at ? waited >= 7 * DAY : count >= 10 || waited >= DAY;
+  }
+
   const Core = {
+    DAY,
+    copyDue,
     FIELDS,
     NAMES,
     plain,
