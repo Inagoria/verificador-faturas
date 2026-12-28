@@ -37,9 +37,9 @@
 <circle cx="1076" cy="832" r="3" fill="#5b6475"/>
 <text x="1090" y="838" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Fatura repetida ou número parecido</text>
 <circle cx="1076" cy="861" r="3" fill="#5b6475"/>
-<text x="1090" y="867" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Mesmo valor no mesmo dia</text>
+<text x="1090" y="867" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Valor fora do habitual</text>
 <circle cx="1076" cy="890" r="3" fill="#5b6475"/>
-<text x="1090" y="896" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Mesmo IBAN noutro fornecedor</text>
+<text x="1090" y="896" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Passada a um NIF que não é o teu</text>
 <circle cx="1076" cy="919" r="3" fill="#5b6475"/>
 <text x="1090" y="925" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">NIF, IBAN ou data errados; dados em falta</text>
 <path d="M670 585 C610.0 585 610.0 876.5 550 876.5" fill="none" stroke="#26408f" stroke-width="3" opacity="0.55"/>

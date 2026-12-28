@@ -400,6 +400,11 @@
     };
     KEYS.forEach((k) => (doc.text[k] = ''));
 
+    /* O teu NIF, se já validaste faturas com ele: nunca é o do fornecedor. */
+    const mine = new Set(known.filter((x) => x.b && C.confirmed(x)).map((x) => x.b));
+    const clients = [...new Set(cands.n.filter((c) => mine.has(c.value) || isClient(c.box, pieces)).map((c) => c.value))];
+    doc.buyer = clients.find((v) => mine.has(v)) || (clients.length === 1 ? clients[0] : '');
+    cands.n = cands.n.filter((c) => !mine.has(c.value));
     const who = supplier(cands, pieces, known);
     if (who.item) {
       set('f', who.cand, 'fornecedor já conhecido');

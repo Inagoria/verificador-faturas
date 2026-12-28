@@ -101,6 +101,7 @@ const E = fs.mkdtempSync(path.join(os.tmpdir(), 'custos-'));
 
     await page.setViewportSize({ width: 390, height: 800 });
     for (const sub of ['summary', 'bysup', 'bycat']) {
+      await page.locator('.menu-btn').click();
       if (!(await page.locator(`[data-arg="costs:${sub}"]`).count())) await act('toggle', 'costs');
       await act('go', 'costs:' + sub);
       assert.strictEqual(await page.evaluate(() => document.documentElement.scrollWidth), 390, sub);

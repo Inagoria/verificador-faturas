@@ -238,3 +238,13 @@ test('um número solto ou parte do IBAN não passa por NIF', () => {
   assert.equal(read([['IBAN : FR76 10107 00245 00617052317 39', 40, 50]]).text.n, '');
   assert.equal(read([['Contribuinte: 502222220', 40, 50]]).text.n, '502222220');
 });
+test('o NIF do cliente é lido, e o que já é teu nunca passa por fornecedor', () => {
+  assert.equal(read(ENGLISH).buyer, '501234560');
+  const loose = [
+    ['Contribuinte 501234560', 40, 50],
+    ['Contribuinte 502222220', 40, 65]
+  ];
+  assert.equal(read(loose).text.n, '', 'dois NIF: não adivinha');
+  const doc = read(loose, [{ f: 'Outra', n: '509999999', b: '501234560', status: 'paid' }]);
+  assert.deepEqual([doc.text.n, doc.buyer], ['502222220', '501234560']);
+});

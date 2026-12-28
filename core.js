@@ -248,7 +248,7 @@
 
   /* Arruma as faturas por fornecedor e por IBAN, para não comparar cada uma com todas. */
   function indexItems(items) {
-    const index = { name: new Map(), nif: new Map(), iban: new Map() };
+    const index = { name: new Map(), nif: new Map(), iban: new Map(), buyers: new Set(), pending: new Set() };
     const put = (map, k, x) => {
       if (k) {
         if (!map.has(k)) map.set(k, []);
@@ -260,10 +260,81 @@
       put(index.nif, nifKey(x), x);
       put(index.iban, x.i, x);
     }
+    /* A quem as faturas vêm passadas: o que já validaste é o teu NIF (ou os teus). */
+    for (const x of items) if (x.b && x.b !== NOBODY) (confirmed(x) ? index.buyers : index.pending).add(x.b);
     return index;
   }
 
-  function checkOne(x, index) {
+  /* O NIF que as faturas levam quando não se dá nenhum: consumidor final. */
+  const NOBODY = '999999990';
+  /* O que não bate certo com o costume. Só interessa antes de validar. */
+  function checkUsual(x, mine, index, today, add) {
+    const before = mine.filter(confirmed);
+    if (x.b === NOBODY)
+      add(
+        1,
+        'Sem o teu NIF',
+        'A fatura não tem o teu NIF',
+        'Foi passada a consumidor final. Pede uma nova com o NIF da empresa.',
+        ['b']
+      );
+    else if (x.b && index.buyers.size && !index.buyers.has(x.b))
+      add(
+        2,
+        'Outro NIF de cliente',
+        'A fatura não está passada ao teu NIF',
+        'Está em nome do NIF ' + x.b + ' e as que validaste estão no ' + [...index.buyers].join(' ou ') + '. Pode não ser tua.',
+        ['b']
+      );
+    else if (x.b && !index.buyers.size && index.pending.size > 1)
+      add(
+        1,
+        'NIF de cliente a confirmar',
+        'Tens faturas passadas a NIF diferentes',
+        'Esta está no ' + x.b + '. Confirma que é o teu: o que validares passa a ser o conhecido.',
+        ['b']
+      );
+    const own = nifKey(x);
+    if (own && !mine.some((o) => confirmed(o) && nifKey(o) === own)) {
+      const other = before.find((o) => nifKey(o) && nifKey(o) !== own) || mine.find((o) => nifKey(o) && nifKey(o) !== own);
+      if (other)
+        add(
+          1,
+          'NIF diferente',
+          'O NIF não é o do costume',
+          'O nome é o mesmo, mas pode ser outra empresa. Confirma quem te está a faturar.',
+          ['n'],
+          other
+        );
+    }
+    if (x.c < 0)
+      add(1, 'Nota de crédito', 'É uma nota de crédito', 'Não se paga: desconta-se no próximo pagamento a este fornecedor.', [
+        'c'
+      ]);
+    const sums = before
+      .filter((o) => o.c > 0)
+      .map((o) => o.c)
+      .sort((a, b) => a - b);
+    if (sums.length >= 2) {
+      const usual = sums[Math.floor((sums.length - 1) / 2)];
+      if (x.c > usual * 3 && x.c > sums[sums.length - 1] * 1.5)
+        add(
+          1,
+          'Valor fora do habitual',
+          'O valor é muito mais alto do que o costume',
+          'Costuma andar pelos ' + euros(usual) + '. Confirma que não há um algarismo a mais.',
+          ['c'],
+          before.find((o) => o.c > 0)
+        );
+    }
+    if (today && parseDate(x.d)) {
+      const age = daysTo(today, x.d);
+      if (age < -1) add(1, 'Data no futuro', 'A data da fatura ainda não chegou', 'Confirma o dia, o mês e o ano.', ['d']);
+      else if (age > 365) add(1, 'Fatura antiga', 'A fatura tem mais de um ano', 'Confirma que ainda não a pagaste.', ['d']);
+    }
+  }
+
+  function checkOne(x, index, today) {
     const out = [];
     const add = (level, short, title, why, hot, ref) => out.push({ level, short, title, why, hot, ref: ref ? ref.id : null });
     /* Compara-se com o que já confirmaste e com o que chegou antes desta. */
@@ -335,6 +406,7 @@
         );
     }
 
+    if (!confirmed(x)) checkUsual(x, mine, index, today, add);
     if (firstTime)
       add(
         1,
@@ -354,10 +426,11 @@
     return out.sort((a, b) => b.level - a.level);
   }
 
-  const check = (x, items) => checkOne(x, indexItems(items));
-  function checkAll(items) {
+  const check = (x, items, today) => checkOne(x, indexItems(items), today);
+  /* today (AAAA-MM-DD) é opcional: sem ela não se avaliam as datas. */
+  function checkAll(items, today) {
     const index = indexItems(items);
-    return new Map(items.map((x) => [x.id, checkOne(x, index)]));
+    return new Map(items.map((x) => [x.id, checkOne(x, index, today)]));
   }
 
   /* Só aceita o que tem a forma certa: serve para o que vem do browser ou de uma cópia. */
@@ -395,6 +468,8 @@
       if (str(x.g)) items[items.length - 1].g = x.g.slice(0, 60);
       if (parseDate(x.v)) items[items.length - 1].v = x.v;
       if (Number.isInteger(x.p) && x.p >= 0 && x.p <= 365) items[items.length - 1].p = x.p;
+      /* NIF do cliente que vem na fatura. */
+      if (/^[A-Z0-9]{5,15}$/.test(str(x.b))) items[items.length - 1].b = x.b;
       const l = cleanLayout(x.l);
       if (l) items[items.length - 1].l = l;
     }
@@ -407,7 +482,7 @@
     if (!Number.isInteger(x.p) || !parseDate(x.d)) return '';
     return new Date(Date.parse(x.d) + x.p * DAY).toISOString().slice(0, 10);
   }
-  const daysTo = (day, today) => Math.round((Date.parse(day) - Date.parse(today)) / DAY);
+  const daysTo = (day, from) => Math.round((Date.parse(day) - Date.parse(from)) / DAY);
   /* late: já passou; week: hoje e os 7 dias seguintes. Uma nota de crédito não se atrasa. */
   function dueBucket(x, today) {
     const day = dueDate(x);
@@ -448,6 +523,7 @@
     readTable,
     judge,
     sameSupplier,
+    confirmed,
     sameRecord,
     check,
     checkAll,

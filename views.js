@@ -6,8 +6,8 @@ const SECTIONS = [
     'add',
     'Adicionar',
     [
-      ['file', 'Importar ficheiro'],
       ['qr', 'PDF ou fotografia'],
+      ['file', 'Excel ou CSV'],
       ['paste', 'Colar do Excel'],
       ['single', 'Uma fatura à mão']
     ]
@@ -44,7 +44,7 @@ const SECTIONS = [
   ['data', 'Os meus dados', [['backup', 'Palavra-passe e cópias']]]
 ];
 const TITLES = {
-  file: ['Importar ficheiro', 'Excel (.xlsx) ou CSV. As colunas são reconhecidas e tu confirmas antes de adicionar.'],
+  file: ['Excel ou CSV', 'As colunas são reconhecidas e tu confirmas antes de adicionar.'],
   qr: [
     'PDF ou fotografia',
     'Lê o código QR das faturas portuguesas. Se o PDF não o tiver, procura os dados no texto e tu confirmas.'
@@ -100,7 +100,8 @@ const SORTS = {
 };
 const filtered = (list) =>
   list.filter((x) => hit(x) && (ui.only === 'all' || (ui.only === 'alerts') === level(x) > 0)).sort(SORTS[ui.sort]);
-const oneList = () => by('new').filter(hit);
+/* As mais graves primeiro. */
+const oneList = () => by('new').filter(hit).sort(SORTS.alert);
 
 const btn = (act, label, cls, arg) =>
   '<button type="button" class="' +
@@ -149,6 +150,18 @@ function side() {
     $('side').innerHTML = h;
     return;
   }
+  h +=
+    '<button type="button" class="menu-btn" data-act="menu" aria-expanded="' +
+    !!ui.menu +
+    '" aria-controls="menu"><span>' +
+    (ui.menu ? 'Fechar menu' : 'Menu') +
+    '</span><span class="mut">' +
+    [pending.length ? pending.length + ' por verificar' : '', ready.length ? ready.length + ' a pagar' : '']
+      .filter(Boolean)
+      .join(' · ') +
+    '</span></button><div id="menu" class="' +
+    (ui.menu ? 'open' : '') +
+    '">';
   for (const [id, label, subs] of SECTIONS) {
     const open = ui.open[id];
     h +=
@@ -227,6 +240,7 @@ function side() {
   const excel = window.ExcelFile.state.status;
   if (excel === 'locked' || excel === 'error')
     h += '<button type="button" class="plain red small" data-act="go" data-arg="costs:summary">■ Excel por atualizar</button>';
+  h += '</div>';
   if (vault) h += '<div style="padding:8px 8px 0">' + btn('lock', 'Bloquear', 'sm') + '</div>';
   $('side').innerHTML = h;
 }
@@ -633,17 +647,25 @@ function docHtml(doc, count, busy) {
     '<p class="mut small">Confirma sobretudo o valor e a data. Ao adicionar, fica guardado onde este fornecedor põe cada campo, para a próxima.</p>' +
     (busy
       ? ''
-      : '<div class="bar">' + btn('doc-add', 'Adicionar para verificar', 'primary') + btn('doc-remove', 'Tirar') + '</div>') +
+      : '<div class="bar">' +
+        btn('doc-add', 'Adicionar para verificar', 'primary') +
+        btn('doc-paid', 'Já está paga') +
+        btn('doc-remove', 'Tirar') +
+        '</div>') +
     '</div><div id="shot">' +
     shotHtml(doc) +
     '</div></div></section>'
   );
 }
+const firstTime = () =>
+  '<div class="card"><h2>Primeira vez?</h2><ol class="steps"><li><strong>Adiciona</strong> as faturas que tens para pagar.</li><li><strong>Verifica:</strong> vês o que há de estranho em cada uma e decides.</li><li><strong>Paga</strong> só o que passou, e regista.</li></ol><p class="mut">Se tiveres, começa pelas antigas que já pagaste e escolhe «Já estão pagas»: a aplicação fica a conhecer os teus fornecedores e avisa melhor.</p><p class="bar">' +
+  btn('example-data', 'Ver com faturas inventadas') +
+  '</p></div>';
 function qrView() {
   const q = ui.qr;
   let h =
-    '<div class="drop" id="drop"><label for="qrfile">Escolhe as faturas, ou larga-as aqui</label><span class="mut">PDF com ou sem código QR; fotografias só com ele. Várias de uma vez. São lidas aqui e não são enviadas nem guardadas.</span><input id="qrfile" type="file" multiple accept=".pdf,image/*"><span class="mut">Para experimentar: <a href="exemplo-fatura.pdf" download>fatura com QR</a> e <a href="exemplo-sem-qr.pdf" download>fatura sem QR</a>, inventadas.</span></div>';
-  if (!q) return h;
+    '<div class="drop" id="drop"><label for="qrfile">Escolhe as faturas, ou larga-as aqui</label><span class="mut">PDF com ou sem código QR; fotografias só com ele. Várias de uma vez. São lidas aqui e não são enviadas nem guardadas.</span><input id="qrfile" type="file" multiple accept=".pdf,image/*,.xlsx,.csv"><span class="mut">Para experimentar: <a href="exemplo-fatura.pdf" download>fatura com QR</a> e <a href="exemplo-sem-qr.pdf" download>fatura sem QR</a>, inventadas.</span></div>';
+  if (!q || (!q.busy && !q.errors.length && !q.docs.length && !q.rows.length)) return h + (store.items.length ? '' : firstTime());
   if (q.busy) h += '<div class="note" role="status">' + esc(q.busy) + '</div>';
   if (q.errors.length)
     h +=
@@ -704,7 +726,12 @@ function qrView() {
       )
       .join('') +
     '</tbody></table></div>';
-  return h + (q.busy ? '' : '<div>' + btn('qr-add', 'Adicionar para verificar', 'primary') + '</div>');
+  return (
+    h +
+    (q.busy
+      ? ''
+      : '<div>' + btn('qr-add', 'Adicionar para verificar', 'primary') + ' ' + btn('qr-paid', 'Já estão pagas') + '</div>')
+  );
 }
 function addView() {
   if (ui.sub === 'qr') return qrView();
@@ -746,18 +773,32 @@ function addView() {
   const p = parsed();
   if (p && p.rows.length) h += previewHtml(p) + reportHtml(makeReport(p, false));
   else if (ui.report && ui.report.sub === ui.sub) h += reportHtml(ui.report.data);
-  if (!store.items.length && !p)
-    h +=
-      '<div class="card"><strong>Primeira vez?</strong><p class="mut">Podes carregar faturas inventadas para ver como funciona. Apagas tudo em «Os meus dados».</p><p>' +
-      btn('example-data', 'Carregar o exemplo') +
-      '</p></div>';
+  if (!store.items.length && !p) h += firstTime();
   return h;
 }
 
 /* ---- Verificar ---- */
+/* No primeiro mês tudo é novo: avisos em todas acabam por não ser lidos. */
+const allNew = () =>
+  !by('paid').length && by('new').filter((x) => (checked.get(x.id) || []).some((y) => y.short === 'Fornecedor novo')).length >= 3
+    ? '<div class="note"><span><strong>Tudo dá «Fornecedor novo»?</strong> Adiciona faturas antigas que já pagaste e escolhe «Já estão pagas». A aplicação fica a conhecer o IBAN e o valor habitual de cada fornecedor.</span>' +
+      btn('go', 'Adicionar antigas', 'sm', 'add:qr') +
+      '</div>'
+    : '';
+const nothingToCheck = () =>
+  empty(
+    by('new').length
+      ? 'Nada corresponde à pesquisa.'
+      : '<p>Não há faturas por verificar.</p><p class="bar">' +
+          (by('ready').length ? btn('go', 'Ver a lista a pagar', 'primary', 'pay:ready') : '') +
+          btn('go', 'Adicionar faturas', '', 'add:qr') +
+          '</p>'
+  );
 function oneView() {
   const list = oneList();
-  if (!list.length) return toolbar() + empty(by('new').length ? 'Nada corresponde à pesquisa.' : 'Não há faturas por verificar.');
+  if (!list.length) return (by('new').length ? toolbar() : '') + nothingToCheck();
+  if (ui.stay) ui.at = list.findIndex((x) => x.id === ui.stay);
+  ui.stay = 0;
   ui.at = Math.max(0, Math.min(ui.at, list.length - 1));
   const x = list[ui.at],
     issues = checked.get(x.id);
@@ -765,6 +806,7 @@ function oneView() {
   const ref = first ? store.items.find((o) => o.id === first.ref) : null;
   const hot = new Set(issues.flatMap((y) => y.hot));
   let h =
+    allNew() +
     toolbar() +
     '<div class="bar between"><strong class="mut">Fatura ' +
     (ui.at + 1) +
@@ -807,22 +849,24 @@ function oneView() {
       btn('cancel-edit', 'Cancelar') +
       '</div>'
     );
+  const row = (k, label, mine, theirs) =>
+    '<tr><th scope="row">' +
+    label +
+    '</th>' +
+    (ref ? '<td data-l="Comparada com">' + theirs + '</td>' : '') +
+    '<td' +
+    (ref ? ' data-l="Esta fatura"' : '') +
+    '>' +
+    (hot.has(k) ? '<mark class="' + (level(x) === 2 ? '' : 'amb') + '">' + mine + '</mark>' : mine) +
+    '</td></tr>';
   h +=
-    '<div class="tablebox"><table class="cmp"><thead><tr><th>Campo</th><th>' +
-    (ref ? 'Fatura com que comparei' : 'Sem comparação') +
-    '</th><th>Esta fatura</th></tr></thead><tbody>';
-  h += F.slice(1)
-    .map(
-      (k) =>
-        '<tr><th scope="row">' +
-        N[k] +
-        '</th><td>' +
-        (ref ? cell(ref, k) : '—') +
-        '</td><td>' +
-        (hot.has(k) ? '<mark class="' + (level(x) === 2 ? '' : 'amb') + '">' + cell(x, k) + '</mark>' : cell(x, k)) +
-        '</td></tr>'
-    )
-    .join('');
+    '<div class="tablebox"><table class="cmp"><thead><tr><th>Campo</th>' +
+    (ref ? '<th>Fatura com que comparei</th>' : '') +
+    '<th>Esta fatura</th></tr></thead><tbody>' +
+    F.slice(1)
+      .map((k) => row(k, N[k], cell(x, k), ref && cell(ref, k)))
+      .join('') +
+    (x.b ? row('b', 'Passada ao NIF', esc(x.b), ref && ref.b ? esc(ref.b) : '—') : '');
   h +=
     '</tbody></table></div><div class="bar">' +
     btn('ok', issues.length ? 'Confirmei, pronta a pagar' : 'Está certa, pronta a pagar', 'primary', x.id) +
@@ -900,7 +944,13 @@ function payView() {
   const base = by(ui.sub);
   const list = filtered(base);
   const none = {
-    ready: 'Ainda não validaste nenhuma fatura.',
+    ready: by('new').length
+      ? '<p>Ainda não há nada pronto a pagar.</p><p class="bar">' +
+        btn('go', 'Verificar ' + many(by('new').length, 'fatura', 'faturas'), 'primary', 'check:one') +
+        '</p>'
+      : by('paid').length
+        ? 'Está tudo pago.'
+        : 'Ainda não há nada pronto a pagar.',
     held: 'Não há faturas retidas.',
     paid: 'Ainda não há pagamentos registados.'
   };
@@ -909,7 +959,7 @@ function payView() {
   if (!list.length) return h + empty('Nada corresponde à pesquisa.');
   const extra = { ready: 'IBAN', held: 'Porquê', paid: 'Paga em' }[ui.sub];
   h +=
-    '<div class="tablebox"><table class="wide"><thead><tr><th>Fornecedor</th><th>Fatura</th><th>Valor</th>' +
+    '<div class="tablebox"><table class="wide stack"><thead><tr><th>Fornecedor</th><th>Fatura</th><th>Valor</th>' +
     (ready ? '<th>Vence</th>' : '') +
     '<th>' +
     extra +
@@ -919,13 +969,15 @@ function payView() {
       (x) =>
         '<tr><th scope="row">' +
         esc(who(x)) +
-        '</th><td>' +
+        '</th><td class="keep" data-l="Fatura">' +
         cell(x, 't') +
-        '</td><td class="nw">' +
+        '</td><td class="nw" data-l="Valor">' +
         cell(x, 'c') +
         '</td>' +
-        (ready ? '<td class="nw">' + dueText(x) + '</td>' : '') +
-        '<td>' +
+        (ready ? '<td class="nw" data-l="Vence">' + dueText(x) + '</td>' : '') +
+        '<td data-l="' +
+        extra +
+        '">' +
         (ui.sub === 'ready'
           ? cell(x, 'i')
           : ui.sub === 'held'
@@ -1618,7 +1670,7 @@ function render() {
   }
   /* Só volta a verificar quando os dados mudam, não a cada letra da pesquisa. */
   if (checkedFor !== store.items) {
-    checked = C.checkAll(store.items);
+    checked = C.checkAll(store.items, today());
     checkedFor = store.items;
   }
   const active = document.activeElement;
@@ -1663,6 +1715,7 @@ function render() {
       '" role="status"><span>' +
       esc(ui.note.text) +
       '</span>' +
+      (ui.note.next ? btn('go', ui.note.next[1], 'sm primary', ui.note.next[0]) : '') +
       (ui.note.undo && undo ? btn('undo', 'Anular', 'sm') : '') +
       '</div>';
   h +=

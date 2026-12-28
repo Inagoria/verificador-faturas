@@ -195,3 +195,39 @@ test('o que se aprendeu do fornecedor sobrevive à cópia; lixo não entra', () 
   const bad = inv({ l: { c: ['x', 'y', 2], z: ['x', 0.1, 0.1], t: 'x' } });
   assert.ok(!('l' in C.cleanStore({ v: 1, items: [bad] }).items[0]));
 });
+test('fora do costume: valor, NIF, datas e nota de crédito', () => {
+  const past = [5000, 5200, 4900].map((c, k) =>
+    inv({ t: 'P' + k, c, d: '2026-0' + (k + 1) + '-01', status: 'paid', okAt: k + 1 })
+  );
+  const kinds = (o, today = '2026-12-28') => {
+    const x = inv(Object.assign({ t: 'X', d: '2026-12-01', c: 5100 }, o));
+    return C.check(x, past.concat(x), today).map((a) => a.short);
+  };
+  assert.deepEqual(kinds({}), []);
+  assert.deepEqual(kinds({ c: 50000 }), ['Valor fora do habitual']);
+  assert.deepEqual(kinds({ c: 14000 }), [], 'subir quase para o triplo ainda não é engano');
+  assert.deepEqual(kinds({ c: -5000 }), ['Nota de crédito']);
+  assert.deepEqual(kinds({ n: '501111115' }), ['NIF diferente']);
+  assert.deepEqual(kinds({ d: '2028-12-01' }), ['Data no futuro']);
+  assert.deepEqual(kinds({ d: '2026-12-29' }), [], 'amanhã ainda passa');
+  assert.deepEqual(kinds({ d: '2025-01-01' }), ['Fatura antiga']);
+  assert.deepEqual(kinds({ d: '2025-01-01' }, undefined).length, 1);
+  assert.deepEqual(kinds({ c: 50000, n: '501111115', status: 'ready', okAt: 9 }), [], 'o que validaste não volta a avisar');
+});
+test('NIF do cliente: aprende o teu com o que validas', () => {
+  const mine = inv({ t: 'A', b: '501234560', status: 'paid', okAt: 1 });
+  const kinds = (b, ...rest) => {
+    const x = inv({ t: 'X', c: 1, b });
+    return C.check(x, rest.concat(x)).map((a) => a.level + a.short);
+  };
+  assert.deepEqual(kinds('501234560', mine), []);
+  assert.deepEqual(kinds('509999999', mine), ['2Outro NIF de cliente']);
+  assert.deepEqual(kinds('999999990', mine), ['1Sem o teu NIF']);
+  assert.deepEqual(kinds(undefined, mine), []);
+  assert.ok(!kinds('501234560').some((k) => k.includes('cliente')), 'a primeira não tem com que comparar');
+  assert.ok(kinds('501234560', inv({ t: 'B', b: '509999999' })).includes('1NIF de cliente a confirmar'));
+  const generic = inv({ t: 'C', b: '999999990', status: 'paid', okAt: 1 });
+  assert.ok(!kinds('501234560', generic).some((k) => k.includes('cliente')), 'consumidor final nunca é o teu NIF');
+  assert.deepEqual(C.cleanStore({ v: 1, items: [mine] }).items, [mine]);
+  assert.ok(!('b' in C.cleanStore({ v: 1, items: [inv({ b: '<b>' })] }).items[0]));
+});

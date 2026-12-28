@@ -630,3 +630,71 @@ details ol {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.steps {
+  margin: 10px 0 0;
+  padding-left: 22px;
+}
+.steps li {
+  margin-top: 4px;
+}
+.keep {
+  overflow-wrap: normal;
+}
+#menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.menu-btn {
+  display: none;
+}
+@media (max-width: 760px) {
+  .menu-btn {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #menu {
+    display: none;
+  }
+  #menu.open {
+    display: flex;
+  }
+  /* Tabelas em que o IBAN tem de se ver inteiro: um campo por linha. */
+  .cmp,
+  .cmp tbody,
+  .cmp tr,
+  .cmp th,
+  .cmp td,
+  .stack,
+  .stack tbody,
+  .stack tr,
+  .stack th,
+  .stack td {
+    display: block;
+    width: auto;
+    min-width: 0;
+  }
+  .cmp thead,
+  .stack thead {
+    display: none;
+  }
+  .cmp tr,
+  .stack tr {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .cmp th,
+  .cmp td,
+  .stack th,
+  .stack td {
+    padding: 2px 0;
+    border: 0;
+  }
+  .cmp td[data-l]::before,
+  .stack td[data-l]::before {
+    content: attr(data-l) ': ';
+    color: var(--mut);
+    font-size: 13px;
+  }
+}

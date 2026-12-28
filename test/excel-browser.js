@@ -112,7 +112,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     /* apagar tudo (sem saber a palavra-passe) não toca no Excel e desliga-o */
     await act('wipe');
     await act('wipe-yes');
-    await sees('Importar ficheiro');
+    await sees('Primeira vez?');
     await act('example-data');
     await settle();
     await page.reload();

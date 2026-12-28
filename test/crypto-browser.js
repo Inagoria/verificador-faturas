@@ -208,7 +208,7 @@ const SECRET = require('vm').runInNewContext(
     const kept = await file();
     await act('wipe');
     await act('wipe-yes');
-    await sees('Importar ficheiro');
+    await sees('Primeira vez?');
     assert.strictEqual(await file(), kept);
     assert(!(await stored()).includes('cifrado'));
 

@@ -21,6 +21,9 @@ O que foi pago conta na data de pagamento; o que falta pagar, na data da fatura.
 ## O que avisa
 
 - IBAN diferente do último que confirmaste para esse fornecedor
+- fatura passada a um NIF que não é o teu, ou a consumidor final (o teu aprende-se com as que validas)
+- valor muito acima do habitual, com pelo menos duas faturas confirmadas do fornecedor
+- mesmo fornecedor com outro NIF; nota de crédito; data no futuro ou com mais de um ano
 - fornecedor novo: ainda não confirmaste nenhuma conta dele
 - fatura repetida, mesmo com o número escrito de outra forma (`FT 2026/0045` e `FT2026/45`)
 - número parecido noutra data; mesmo valor no mesmo dia

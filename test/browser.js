@@ -31,6 +31,7 @@ const url = require('url').pathToFileURL(path.join(__dirname, '..', 'index.html'
       .first()
       .click();
   await p.goto(url);
+  await p.locator('#side [data-arg="add:file"]').click();
   await p.setInputFiles('#file', FIXTURES + '/faturas.xlsx');
   await p.waitForSelector('text=Relatório da leitura');
   let t = await main();
@@ -187,10 +188,12 @@ const url = require('url').pathToFileURL(path.join(__dirname, '..', 'index.html'
   await p.setViewportSize({ width: 390, height: 800 });
   for (const g of ['check:table', 'check:one', 'add:single']) {
     const s = g.split(':')[0];
+    await p.locator('.menu-btn').click();
     if (!(await p.locator(`[data-arg="${g}"]`).count())) await act('toggle', s);
     await act('go', g);
     assert.strictEqual(await p.evaluate(() => document.documentElement.scrollWidth), 390, g);
   }
+  await p.locator('.menu-btn').click();
   await act('toggle', 'check');
   await act('go', 'check:one');
   await p.screenshot({ path: E + '/5-phone.png' });

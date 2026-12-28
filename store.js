@@ -24,7 +24,7 @@ let store = { v: 1, items: [] };
 let storageProblem = '';
 let ui = {
   step: 'add',
-  sub: 'file',
+  sub: 'qr',
   open: { add: true, check: true, pay: false, bank: false, costs: false, data: false },
   unit: 'month',
   period: '',
@@ -230,12 +230,13 @@ const backup = async () => {
   return vault ? Cifra.seal(vault, text) : text;
 };
 /* Toda a alteração passa por aqui: guarda e permite anular a última. */
-function change(items, message) {
+/* next: [ecrã, texto] do passo seguinte, para um botão ao lado do aviso. */
+function change(items, message, next) {
   undo = store.items;
   store = { v: 1, items };
   storageProblem = '';
   save();
-  ui.note = message ? { text: message, undo: true } : null;
+  ui.note = message ? { text: message, undo: true, next } : null;
   ui.copyText = '';
 }
 
@@ -276,7 +277,7 @@ const dataFileHost = {
 const by = (s) => store.items.filter((x) => x.status === s);
 const nextId = () => store.items.reduce((m, x) => Math.max(m, x.id), 0) + 1;
 
-const setStatus = (ids, status, message, paidOn) => {
+const setStatus = (ids, status, message, paidOn, next) => {
   const set = new Set(ids);
   let stamp = Date.now();
   change(
@@ -289,9 +290,11 @@ const setStatus = (ids, status, message, paidOn) => {
             paidOn: status === 'paid' ? paidOn || today() : ''
           })
     ),
-    message
+    message,
+    next
   );
 };
+const VERIFY = ['check:one', 'Verificar agora'];
 /* ---- Categorias: uma por fornecedor, copiada para cada fatura dele ---- */
 const CATEGORIES = [
   'Água e energia',
@@ -364,7 +367,8 @@ function append(records) {
   const fresh = records.map((r) => Object.assign({}, r, { id: id++, status: 'new', okAt: 0, paidOn: '' }));
   change(
     store.items.concat(fresh),
-    many(fresh.length, 'fatura adicionada. Falta verificar.', 'faturas adicionadas. Falta verificar.')
+    many(fresh.length, 'fatura adicionada. Falta verificar.', 'faturas adicionadas. Falta verificar.'),
+    VERIFY
   );
   return fresh;
 }

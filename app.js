@@ -22,6 +22,7 @@ function go(step, sub) {
     payDate: ''
   });
   ui.open[step] = true;
+  ui.menu = false;
   if (narrow()) ui.open = { [step]: true };
   window.scrollTo(0, 0);
   ui.jump = narrow();
@@ -98,18 +99,58 @@ function saveFile(data, name, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+/* add: append (por verificar) ou appendHistory (antigas, já pagas). */
+function addScanned(add) {
+  const rows = ui.qr.rows;
+  /* O nome escrito numa vale para as outras do mesmo NIF. */
+  for (const r of rows) if (!r.text.f.trim()) r.text.f = (rows.find((o) => o.text.n === r.text.n && o.text.f.trim()) || r).text.f;
+  const judged = rows.map((r) => ({ r, j: C.judge(r.text) }));
+  const good = judged.filter(({ j }) => !j.bad.length);
+  const fresh = good.filter(({ j }) => !store.items.some((o) => C.sameRecord(o, j.rec)));
+  if (fresh.length) add(fresh.map(({ r, j }) => (r.buyer ? Object.assign({}, j.rec, { b: r.buyer }) : j.rec)));
+  const left = rows.length - good.length,
+    known = good.length - fresh.length;
+  ui.qr.rows = rows.filter((r) => !good.some((g) => g.r === r));
+  ui.qr.errors = [];
+  const text = [
+    fresh.length ? ui.note.text : '',
+    known ? many(known, 'já estava registada.', 'já estavam registadas.') : '',
+    left ? 'Falta o nome do fornecedor em ' + left + '.' : ''
+  ];
+  ui.note = {
+    text: text.filter(Boolean).join(' '),
+    undo: !!fresh.length,
+    next: fresh.length && add === append ? VERIFY : undefined,
+    bad: !fresh.length && !!left
+  };
+}
+function addRead(add) {
+  const doc = ui.qr.docs[0];
+  const j = C.judge(doc.text);
+  if (j.bad.length) {
+    ui.note = { text: 'Não adicionei: ' + j.bad.join(', ') + '.', bad: true };
+    return;
+  }
+  if (store.items.some((o) => C.sameRecord(o, j.rec))) ui.note = { text: 'Esta fatura já estava registada.' };
+  else {
+    const l = Capture.learn(doc, doc.text);
+    add([Object.assign({}, j.rec, l ? { l } : {}, doc.buyer ? { b: doc.buyer } : {})]);
+  }
+  dropDoc(doc);
+  ui.qr.errors = [];
+}
+const TO_PAY = ['pay:ready', 'Ver a lista a pagar'];
 const ACTIONS = {
+  menu: () => {
+    ui.menu = !ui.menu;
+  },
   toggle: (id) => {
     ui.open[id] = !ui.open[id];
   },
   go: (arg) => go(...arg.split(':')),
   see: (id) => {
-    const x = item(+id);
     go('check', 'one');
-    ui.at = Math.max(
-      0,
-      by('new').findIndex((o) => o.id === x.id)
-    );
+    ui.stay = +id;
   },
   prev: () => {
     ui.at--;
@@ -121,7 +162,8 @@ const ACTIONS = {
     ui.editing = null;
     ui.note = null;
   },
-  ok: (id) => setStatus([+id], 'ready', who(item(+id)) + ' passou para pronto a pagar.'),
+  ok: (id) =>
+    setStatus([+id], 'ready', who(item(+id)) + ' passou para pronto a pagar.', '', by('new').length === 1 ? TO_PAY : undefined),
   hold: (id) => setStatus([+id], 'held', who(item(+id)) + ' ficou retida.'),
   back: (id) => setStatus([+id], 'new', who(item(+id)) + ' voltou para verificar.'),
   pay: (id) => {
@@ -161,26 +203,8 @@ const ACTIONS = {
   'qr-remove': (id) => {
     ui.qr.rows = ui.qr.rows.filter((r) => r.id !== +id);
   },
-  'qr-add': () => {
-    const rows = ui.qr.rows;
-    /* O nome escrito numa vale para as outras do mesmo NIF. */
-    for (const r of rows)
-      if (!r.text.f.trim()) r.text.f = (rows.find((o) => o.text.n === r.text.n && o.text.f.trim()) || r).text.f;
-    const judged = rows.map((r) => ({ r, j: C.judge(r.text) }));
-    const good = judged.filter(({ j }) => !j.bad.length);
-    const fresh = good.filter(({ j }) => !store.items.some((o) => C.sameRecord(o, j.rec)));
-    if (fresh.length) append(fresh.map(({ j }) => j.rec));
-    const left = rows.length - good.length,
-      known = good.length - fresh.length;
-    ui.qr.rows = rows.filter((r) => !good.some((g) => g.r === r));
-    ui.qr.errors = [];
-    const text = [
-      fresh.length ? many(fresh.length, 'fatura adicionada. Falta verificar.', 'faturas adicionadas. Falta verificar.') : '',
-      known ? many(known, 'já estava registada.', 'já estavam registadas.') : '',
-      left ? 'Falta o nome do fornecedor em ' + left + '.' : ''
-    ];
-    ui.note = { text: text.filter(Boolean).join(' '), undo: !!fresh.length, bad: !fresh.length && !!left };
-  },
+  'qr-add': () => addScanned(append),
+  'qr-paid': () => addScanned(appendHistory),
   'doc-remove': () => {
     dropDoc(ui.qr.docs[0]);
     ui.note = null;
@@ -201,21 +225,8 @@ const ACTIONS = {
     if (!matchMedia('(pointer: coarse)').matches)
       queueMicrotask(() => $('doc-' + doc.active) && $('doc-' + doc.active).focus({ preventScroll: true }));
   },
-  'doc-add': () => {
-    const doc = ui.qr.docs[0];
-    const j = C.judge(doc.text);
-    if (j.bad.length) {
-      ui.note = { text: 'Não adicionei: ' + j.bad.join(', ') + '.', bad: true };
-      return;
-    }
-    if (store.items.some((o) => C.sameRecord(o, j.rec))) ui.note = { text: 'Esta fatura já estava registada.' };
-    else {
-      const l = Capture.learn(doc, doc.text);
-      append([l ? Object.assign({}, j.rec, { l }) : j.rec]);
-    }
-    dropDoc(doc);
-    ui.qr.errors = [];
-  },
+  'doc-add': () => addRead(append),
+  'doc-paid': () => addRead(appendHistory),
   'bank-example': () => {
     openBank(C.splitText(EXAMPLE_BANK, ';'), 'extrato-exemplo.csv');
   },
@@ -260,7 +271,13 @@ const ACTIONS = {
     const ids = filtered(by('new'))
       .filter((x) => !level(x))
       .map((x) => x.id);
-    setStatus(ids, 'ready', many(ids.length, 'fatura passou', 'faturas passaram') + ' para pronto a pagar.');
+    setStatus(
+      ids,
+      'ready',
+      many(ids.length, 'fatura passou', 'faturas passaram') + ' para pronto a pagar.',
+      '',
+      ids.length === by('new').length ? TO_PAY : ['check:one', 'Ver as que têm alertas']
+    );
   },
   remove: (id) =>
     change(
@@ -285,6 +302,7 @@ const ACTIONS = {
       return;
     }
     ui.editing = null;
+    ui.stay = +id; /* os alertas mudam a ordem: continua nesta */
     change(
       store.items.map((x) => (x.id === +id ? Object.assign({}, x, { v: undefined }, j.rec) : x)),
       'Correção guardada.'
@@ -570,10 +588,21 @@ function completed(id, file, doc, inText) {
     file,
     notes,
     ibans,
+    buyer: C.squash(doc.buyer).replace(/^PT/, ''),
     text: Object.assign({}, doc.text, { f: known ? known.f : '', i: ibans.length === 1 ? C.showIban(ibans[0]) : '' })
   };
 }
-const dropped = (files) => (ui.sub === 'qr' ? readInvoices(files) : (ui.sub === 'bank' ? readBank : readFile)(files[0]));
+/* Um Excel largado no sítio dos PDF, ou o contrário, vai para o sítio certo. */
+function receive(files) {
+  const list = Array.from(files);
+  if (!list.length) return;
+  const sheet = (f) => /\.(xlsx|csv|tsv|txt)$/i.test(f.name);
+  const want = list.every(sheet) ? 'file' : 'qr';
+  if (ui.sub !== want) go('add', want);
+  if (want === 'file') readFile(list[0]);
+  else readInvoices(list);
+}
+const dropped = (files) => (ui.sub === 'bank' ? readBank(files[0]) : receive(files));
 
 /* O extrato fica só em memória: não vai para o browser, para o ficheiro nem para as cópias. */
 const openBank = (rows, name) => {
@@ -650,7 +679,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'file') {
-    readFile(t.files[0]);
+    receive(t.files);
     return;
   }
   if (t.id === 'restore') {
@@ -658,7 +687,7 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (t.id === 'qrfile') {
-    readInvoices(t.files);
+    receive(t.files);
     return;
   }
   if (t.id === 'bankfile') {
