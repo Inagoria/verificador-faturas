@@ -18,7 +18,10 @@ const folder = E + '/dados';
     const errors = [];
     const outside = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => m.type() === 'error' && !/ERR_CONNECTION_REFUSED|403|409|423/.test(m.text()) && errors.push(m.text()));
+    page.on(
+      'console',
+      (m) => m.type() === 'error' && !/ERR_CONNECTION_REFUSED|403|409|423/.test(m.text()) && errors.push(m.text())
+    );
     page.on('request', (r) => /^http/.test(r.url()) && !r.url().startsWith(server.url) && outside.push(r.url()));
     const act = (a, arg) =>
       page
