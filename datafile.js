@@ -46,7 +46,7 @@
   let host = null;
   let queue = Promise.resolve();
 
-  /* O browser só guarda a ligação a um ficheiro no IndexedDB. */
+  /* O browser só guarda a ligação a um ficheiro no IndexedDB. «data» é este; «excel» é o de excelfile.js. */
   function db(mode, run) {
     return new Promise((resolve, reject) => {
       const open = indexedDB.open('verificador', 1);
@@ -63,19 +63,25 @@
       };
     });
   }
-  const remember = async () => {
-    try {
-      await db('readwrite', (s) => (link ? s.put(link, 'data') : s.delete('data')));
-    } catch (e) {
-      /* a ligação dura só até fechar a página */
+  const links = {
+    get: async (key) => {
+      try {
+        return await db('readonly', (s) => s.get(key));
+      } catch (e) {
+        return null; /* fica a que está em memória */
+      }
+    },
+    put: async (key, value) => {
+      try {
+        await db('readwrite', (s) => (value ? s.put(value, key) : s.delete(key)));
+      } catch (e) {
+        /* a ligação dura só até fechar a página */
+      }
     }
   };
+  const remember = () => links.put('data', link);
   const recall = async () => {
-    try {
-      link = (await db('readonly', (s) => s.get('data'))) || link;
-    } catch (e) {
-      /* fica a que está em memória */
-    }
+    link = (await links.get('data')) || link;
   };
 
   function set(status) {
@@ -187,5 +193,5 @@
     return sync();
   }
 
-  root.DataFile = { state, start, sync, connect, authorize, disconnect, unlockFile };
+  root.DataFile = { supported, links, state, start, sync, connect, authorize, disconnect, unlockFile };
 })(this);

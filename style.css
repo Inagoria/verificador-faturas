@@ -570,3 +570,10 @@ tr:has(+ .sub-row) > * {
 .terms input {
   width: 110px;
 }
+details ol {
+  margin: 8px 0 0;
+  padding-left: 22px;
+}
+.card details {
+  margin-top: 12px;
+}

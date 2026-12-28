@@ -199,6 +199,19 @@ const ACTIONS = {
       many(dates.size, 'fatura acertada', 'faturas acertadas') + ' com a data do banco.'
     );
   },
+  'excel-create': () => {
+    window.ExcelFile.connect();
+  },
+  'excel-authorize': () => {
+    window.ExcelFile.authorize();
+  },
+  'excel-retry': () => {
+    window.ExcelFile.sync();
+  },
+  'excel-off': () => {
+    window.ExcelFile.disconnect();
+    ui.note = { text: 'Deixei de atualizar o Excel. O ficheiro continua no computador, sem cifra: apaga-o se não precisares.' };
+  },
   'export-xlsx': () => {
     const name = 'custos-' + today() + '.xlsx';
     saveFile(
@@ -311,6 +324,7 @@ const ACTIONS = {
   'wipe-yes': () => {
     /* Primeiro desliga, para o ficheiro ficar como estava. */
     window.DataFile.disconnect();
+    window.ExcelFile.disconnect();
     ui.confirmWipe = false;
     ui.recent = [];
     ui.report = null;
@@ -337,6 +351,7 @@ const ACTIONS = {
     /* Acaba primeiro de gravar o que houver. */
     await writing;
     await window.DataFile.sync();
+    await window.ExcelFile.sync();
     lock();
     render();
   },
@@ -352,7 +367,11 @@ const ACTIONS = {
     slowly(
       async () => {
         await protect(password);
-        ui.note = { text: 'Feito. Os dados estão cifrados. Apaga as cópias antigas, que continuam legíveis.' };
+        ui.note = {
+          text:
+            'Feito. Os dados estão cifrados. Apaga as cópias antigas, que continuam legíveis.' +
+            (window.ExcelFile.state.status === 'off' ? '' : ' O Excel para o Power BI continua sem cifra.')
+        };
       },
       ['pw-new', 'pw-again'],
       'Não consegui cifrar neste browser.'
@@ -678,6 +697,7 @@ function start(saved) {
   if (store.items.length && !copyMeta().at) uncopied();
   render();
   window.DataFile.start(dataFileHost);
+  window.ExcelFile.start(excelHost);
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ui);

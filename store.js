@@ -115,9 +115,13 @@ const copied = () => setCopyMeta({ at: Date.now(), since: 0, later: 0 });
 const uncopied = () => copyMeta().since || setCopyMeta({ since: Date.now() });
 const copyDue = () => !locked && window.DataFile.state.status === 'off' && C.copyDue(copyMeta(), store.items.length, Date.now());
 
+function syncFiles() {
+  window.DataFile.sync();
+  window.ExcelFile.sync();
+}
 function save() {
   uncopied();
-  keepLocal().then(() => window.DataFile.sync());
+  keepLocal().then(syncFiles);
 }
 /* removing: só quando se retira a palavra-passe é que texto legível pode substituir texto cifrado. */
 function keepLocal(removing) {
@@ -164,7 +168,7 @@ async function unlock(password) {
   vault = opened.vault;
   locked = false;
   take(opened.text, raw);
-  window.DataFile.sync();
+  syncFiles();
 }
 /* A partir daqui é esta chave que cifra o browser, o ficheiro e as cópias. */
 function adopt(next) {
@@ -232,6 +236,7 @@ function change(items, message) {
   ui.copyText = '';
 }
 
+const excelHost = { items: () => store.items, locked: () => locked, changed: () => render() };
 /* Como o ficheiro no computador lê e muda os dados. */
 const dataFileHost = {
   items: () => store.items,
@@ -241,6 +246,7 @@ const dataFileHost = {
     storageProblem = '';
     keepLocal();
     ui.note = { text: 'Atualizei a partir do ficheiro no computador.', undo: true };
+    window.ExcelFile.sync();
   },
   changed: () => {
     /* O ficheiro no computador também é uma cópia. */

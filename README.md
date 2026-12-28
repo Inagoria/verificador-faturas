@@ -14,6 +14,8 @@ Ferramenta gratuita, para uma pessoa, que ajuda a verificar faturas de fornecedo
 4. **Conciliar com o banco:** importas o extrato (Excel ou CSV) e cada pagamento é comparado com as faturas. Confirmas e ficam pagas com a data do banco.
 5. **Custos:** o que foi pago e o que falta pagar, por mês ou semana, por fornecedor e por categoria. Exporta para Excel ou Power BI.
 
+   No Chrome e no Edge pode manter um Excel sempre atualizado: no Power BI basta carregar em Atualizar. Esse ficheiro não é cifrado.
+
 O que foi pago conta na data de pagamento; o que falta pagar, na data da fatura. A categoria dá-se uma vez a cada fornecedor.
 
 ## O que avisa
@@ -48,7 +50,7 @@ Em **Os meus dados** podes cifrar o que fica no browser, o ficheiro no computado
 
 **Protege:** quem abrir o ficheiro ou uma cópia (pasta partilhada, pen, email) ou procurar nos dados do browser não lê as faturas; um ficheiro alterado é recusado.
 
-**Não protege:** um computador com software malicioso; quem usar a aplicação enquanto está desbloqueada; uma palavra-passe curta ou fácil de adivinhar; o que copiares ou exportares para o Excel; cópias, linhas coladas ou ficheiros importados que já existiam sem cifra (apaga-os).
+**Não protege:** um computador com software malicioso; quem usar a aplicação enquanto está desbloqueada; uma palavra-passe curta ou fácil de adivinhar; o que copiares ou exportares para o Excel, incluindo o Excel sempre atualizado; cópias, linhas coladas ou ficheiros importados que já existiam sem cifra (apaga-os).
 
 ## Ficheiro no computador (Chrome e Edge)
 
@@ -67,6 +69,7 @@ Lê a primeira folha do ficheiro; não lê `.xls` antigo. De um PDF ou fotografi
 | `costs.js` | contas por período, fornecedor e categoria |
 | `bank.js` | leitura do extrato e conciliação |
 | `qr.js`, `scan.js` | código QR das faturas; `lib/` tem as duas bibliotecas que o leem |
+| `excelfile.js` | o Excel que se atualiza sozinho |
 | `xlsxwrite.js` | escrita do ficheiro Excel |
 | `store.js` | o que se guarda no browser e como muda |
 | `datafile.js` | o ficheiro de dados no computador |

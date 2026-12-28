@@ -221,6 +221,9 @@ function side() {
         ? 'Gravado em ' + esc(file.name) + ' às ' + file.at
         : '<span class="red">Ficheiro por resolver</span>') +
       '</div>';
+  const excel = window.ExcelFile.state.status;
+  if (excel === 'locked' || excel === 'error')
+    h += '<button type="button" class="plain red small" data-act="go" data-arg="costs:summary">■ Excel por atualizar</button>';
   if (vault) h += '<div style="padding:8px 8px 0">' + btn('lock', 'Bloquear', 'sm') + '</div>';
   $('side').innerHTML = h;
 }
@@ -1273,6 +1276,45 @@ function drillView(list) {
     '</tbody></table></div></section>'
   );
 }
+/* O Excel que se atualiza sozinho. */
+function excelCard() {
+  const x = window.ExcelFile.state;
+  const name = '<strong>' + esc(x.name) + '</strong>';
+  let h = '<div class="card"><h2>Excel sempre atualizado</h2>';
+  if (!x.supported)
+    return (
+      h + '<p class="mut">Só funciona no Chrome e no Edge, com a aplicação aberta fora do Claude. Aqui usa «Exportar».</p></div>'
+    );
+  const off = btn('excel-off', 'Deixar de atualizar');
+  if (x.status === 'off')
+    h +=
+      '<p class="mut">Escolhes um ficheiro uma vez e cada alteração passa a ser gravada nele. Fica <strong>sem cifra</strong> no computador' +
+      (vault ? ', mesmo com a tua palavra-passe' : '') +
+      '. É só de saída: o que mudares no Excel não volta para aqui e é substituído.</p><p class="bar">' +
+      btn('excel-create', 'Criar o Excel') +
+      '</p>';
+  else if (x.status === 'locked')
+    h +=
+      '<p class="red">■ ' +
+      name +
+      ' está desatualizado: falta autorizares o browser a gravar nele.</p><p class="bar">' +
+      btn('excel-authorize', 'Voltar a ligar', 'primary') +
+      off +
+      '</p>';
+  else if (x.status === 'error')
+    h +=
+      '<p class="red">■ Não consegui gravar em ' +
+      name +
+      '. Se está aberto no Excel, fecha-o e tenta outra vez. Também pode ter sido movido ou apagado.</p><p class="bar">' +
+      btn('excel-retry', 'Tentar outra vez', 'primary') +
+      off +
+      '</p>';
+  else h += '<p class="mut">' + name + ' está atualizado (às ' + x.at + '), sem cifra.</p><p class="bar">' + off + '</p>';
+  return (
+    h +
+    '<details><summary>Como ligar ao Power BI</summary><ol><li>No Power BI Desktop: Obter dados → Livro do Excel, e escolhe este ficheiro.</li><li>Marca a folha «Faturas» e carrega em Carregar.</li><li>Faz o teu painel. Daí em diante, basta carregar em Atualizar.</li></ol></details></div>'
+  );
+}
 function summaryView(at, list) {
   const s = Costs.split(list);
   const tile = (id, name, note) =>
@@ -1304,11 +1346,12 @@ function summaryView(at, list) {
     drillView(list) +
     chart(at);
   h +=
-    '<div class="card"><h2>Exportar para Excel ou Power BI</h2><p class="mut">Um ficheiro .xlsx com todas as faturas, de todos os períodos: uma linha por fatura, com categoria, estado, mês e semana. Vai sem IBAN e <strong>sem cifra</strong>.</p><p class="bar">' +
+    '<div class="card"><h2>Exportar para Excel ou Power BI</h2><p class="mut">Todas as faturas, de todos os períodos: uma linha por fatura, com categoria, estado, mês, semana e vencimento. Vai sem IBAN e <strong>sem cifra</strong>.</p>' +
     (inClaude
-      ? '<span class="mut">Só funciona com a aplicação aberta fora do Claude.</span>'
-      : btn('export-xlsx', 'Exportar ' + many(store.items.length, 'fatura', 'faturas'), 'primary')) +
-    '</p></div>';
+      ? '<p class="mut">Só funciona com a aplicação aberta fora do Claude.</p>'
+      : '<p class="bar">' + btn('export-xlsx', 'Exportar ' + many(store.items.length, 'fatura', 'faturas'), 'primary') + '</p>') +
+    '</div>' +
+    excelCard();
   h +=
     '<p class="mut small">O que foi pago conta na data de pagamento; o que falta pagar, na data da fatura. Ao todo, em todos os períodos, faltam pagar ' +
     C.euros(Costs.total(owed)) +
@@ -1443,7 +1486,7 @@ function dataView() {
   h +=
     '<div class="card"><h2><label for="restore">Repor uma cópia</label></h2><p class="mut">Substitui tudo o que está agora na aplicação.</p><input id="restore" type="file" accept=".json,.txt"></div>';
   h +=
-    '<div class="card"><h2>Apagar tudo</h2><p class="mut">Apaga as faturas e a memória dos fornecedores deste browser. O ficheiro no computador não é apagado: deixa só de estar ligado.</p><p class="bar">' +
+    '<div class="card"><h2>Apagar tudo</h2><p class="mut">Apaga as faturas e a memória dos fornecedores deste browser. Os ficheiros no computador (o de dados e o Excel) não são apagados: deixam só de estar ligados.</p><p class="bar">' +
     (ui.confirmWipe ? btn('wipe-yes', 'Sim, apagar tudo', 'primary') + btn('wipe-no', 'Não') : btn('wipe', 'Apagar tudo…')) +
     '</p></div>';
   return h;
