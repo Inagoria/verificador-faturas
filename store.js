@@ -25,12 +25,13 @@ let storageProblem = '';
 let ui = {
   step: 'add',
   sub: 'file',
-  open: { add: true, check: true, pay: false, costs: false, data: false },
+  open: { add: true, check: true, pay: false, bank: false, costs: false, data: false },
   unit: 'month',
   period: '',
   drill: '',
   payDate: '',
   bank: null,
+  qr: null,
   q: '',
   field: 'all',
   sort: 'alert',
@@ -147,7 +148,7 @@ function forget() {
   undo = null;
   vault = oldVault = null;
   Object.assign(ui, { paste: '', file: null, fileName: '', map: {}, report: null, one: {}, recent: [], edit: {} });
-  Object.assign(ui, { editing: null, copyText: '', note: null, q: '', restoring: null, drill: '', bank: null });
+  Object.assign(ui, { editing: null, copyText: '', note: null, q: '', restoring: null, drill: '', bank: null, qr: null });
 }
 function lock() {
   forget();

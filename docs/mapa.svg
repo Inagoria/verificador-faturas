@@ -2,8 +2,8 @@
 <rect width="1600" height="1080" fill="#f7f8fa"/>
 <text x="50" y="62" font-size="30" fill="#1a2130" font-weight="600" text-anchor="start">Verificador de Faturas: por onde passa a informação</text>
 <text x="50" y="94" font-size="17" fill="#5b6475" font-weight="400" text-anchor="start">Lê pela ordem dos números. Tudo acontece no teu computador: a aplicação não envia faturas para lado nenhum.</text>
-<path d="M930 585 C990.0 585 990.0 206.5 1050 206.5" fill="none" stroke="#26408f" stroke-width="3" opacity="0.55"/>
-<rect x="1050" y="130" width="500" height="153" rx="10" fill="#fff" stroke="#d9dee8"/>
+<path d="M930 585 C990.0 585 990.0 221.0 1050 221.0" fill="none" stroke="#26408f" stroke-width="3" opacity="0.55"/>
+<rect x="1050" y="130" width="500" height="182" rx="10" fill="#fff" stroke="#d9dee8"/>
 <rect x="1050" y="144" width="5" height="30" fill="#26408f"/>
 <text x="1072" y="167" font-size="20" fill="#1a2130" font-weight="600" text-anchor="start">1. Entra</text>
 <circle cx="1076" cy="194" r="3" fill="#5b6475"/>
@@ -11,7 +11,9 @@
 <circle cx="1076" cy="223" r="3" fill="#5b6475"/>
 <text x="1090" y="229" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Linhas coladas do Excel</text>
 <circle cx="1076" cy="252" r="3" fill="#5b6475"/>
-<text x="1090" y="258" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Uma fatura escrita à mão</text>
+<text x="1090" y="258" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Código QR: PDF ou fotografia</text>
+<circle cx="1076" cy="281" r="3" fill="#5b6475"/>
+<text x="1090" y="287" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Uma fatura escrita à mão</text>
 <path d="M930 585 C990.0 585 990.0 491.0 1050 491.0" fill="none" stroke="#26408f" stroke-width="3" opacity="0.55"/>
 <rect x="1050" y="400" width="500" height="182" rx="10" fill="#fff" stroke="#d9dee8"/>
 <rect x="1050" y="414" width="5" height="30" fill="#26408f"/>

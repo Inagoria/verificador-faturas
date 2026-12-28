@@ -7,6 +7,7 @@ const SECTIONS = [
     'Adicionar',
     [
       ['file', 'Importar ficheiro'],
+      ['qr', 'Ler código QR'],
       ['paste', 'Colar do Excel'],
       ['single', 'Uma fatura à mão']
     ]
@@ -26,10 +27,10 @@ const SECTIONS = [
     [
       ['ready', 'Lista a pagar'],
       ['held', 'Retidas'],
-      ['paid', 'Registo de pagas'],
-      ['bank', 'Conciliar com o banco']
+      ['paid', 'Registo de pagas']
     ]
   ],
+  ['bank', 'Conciliar', [['bank', 'Com o extrato do banco']]],
   [
     'costs',
     'Custos',
@@ -43,6 +44,7 @@ const SECTIONS = [
 ];
 const TITLES = {
   file: ['Importar ficheiro', 'Excel (.xlsx) ou CSV. As colunas são reconhecidas e tu confirmas antes de adicionar.'],
+  qr: ['Ler código QR', 'De faturas portuguesas em PDF ou fotografia. Traz o NIF, o número, a data e o valor.'],
   paste: ['Colar do Excel', 'Copia as linhas e cola aqui, por qualquer ordem de colunas.'],
   single: ['Uma fatura à mão', 'Para a fatura que chegou agora.'],
   one: ['Verificar, um de cada vez', 'Vê cada fatura ao lado da que levantou o alerta e decide.'],
@@ -113,7 +115,7 @@ const empty = (text) => '<div class="card mut">' + text + '</div>';
 function side() {
   const pending = by('new'),
     ready = by('ready');
-  const counts = { add: '', check: pending.length || '', pay: ready.length || '', costs: '', data: '' };
+  const counts = { add: '', check: pending.length || '', pay: ready.length || '', bank: '', costs: '', data: '' };
   const flagged = pending.filter((x) => level(x)).sort(SORTS.alert);
   let h =
     '<div class="brand"><strong>Verificador de faturas</strong><span class="mut small">' +
@@ -488,7 +490,74 @@ function formHtml(values, prefix) {
   );
 }
 
+function qrView() {
+  const q = ui.qr;
+  let h =
+    '<div class="drop" id="drop"><label for="qrfile">Escolhe as faturas, ou larga-as aqui</label><span class="mut">PDF, JPG ou PNG, várias de uma vez. São lidas aqui e não são enviadas nem guardadas.</span><input id="qrfile" type="file" multiple accept=".pdf,image/*"><span class="mut">Não tens nenhuma à mão? Descarrega a <a href="exemplo-fatura.pdf" download>fatura de exemplo</a>.</span></div>';
+  if (!q) return h;
+  if (q.busy) h += '<div class="note" role="status">' + esc(q.busy) + '</div>';
+  if (q.errors.length)
+    h +=
+      '<section class="card"><h2>Não entraram</h2>' +
+      q.errors
+        .map((e) => '<div class="line"><strong>' + esc(e.file) + '</strong><span class="red">■ ' + esc(e.text) + '</span></div>')
+        .join('') +
+      '</section>';
+  if (!q.rows.length) return h;
+  const input = (r, k, label, list) =>
+    '<input id="qr-' +
+    r.id +
+    k +
+    '" data-qr="' +
+    r.id +
+    ':' +
+    k +
+    '" value="' +
+    esc(r.text[k]) +
+    '" autocomplete="off" aria-label="' +
+    esc(label + ' de ' + r.text.t) +
+    '"' +
+    (list ? ' list="qr-ibans-' + r.id + '"' : '') +
+    '>';
+  h +=
+    '<div><strong>Completa o que o código não traz</strong> <span class="mut">O QR não tem o nome do fornecedor e quase nunca o IBAN.</span></div><div class="tablebox"><table class="wide"><thead><tr><th>Fornecedor</th><th>NIF</th><th>Fatura</th><th>Data</th><th class="num">Valor</th><th>Ação</th></tr></thead><tbody>' +
+    q.rows
+      .map(
+        (r) =>
+          '<tr><td>' +
+          input(r, 'f', 'Fornecedor') +
+          '</td><td class="nw">' +
+          esc(r.text.n) +
+          '</td><td class="nw">' +
+          esc(r.text.t) +
+          '</td><td class="nw">' +
+          esc(r.text.d) +
+          '</td><td class="num">' +
+          C.euros(C.parseAmount(r.text.c)) +
+          '</td><td>' +
+          btn('qr-remove', 'Tirar', 'sm', r.id) +
+          '</td></tr><tr class="sub-row"><td colspan="6"><div class="qr-iban"><label for="qr-' +
+          r.id +
+          'i">IBAN</label>' +
+          input(r, 'i', 'IBAN', r.ibans.length > 1) +
+          (r.ibans.length > 1
+            ? '<datalist id="qr-ibans-' +
+              r.id +
+              '">' +
+              r.ibans.map((i) => '<option value="' + i + '"></option>').join('') +
+              '</datalist>'
+            : '') +
+          '</div><div class="small mut">' +
+          esc(r.file) +
+          r.notes.map((n) => ' · <span class="amb">▲ ' + esc(n) + '</span>').join('') +
+          '</div></td></tr>'
+      )
+      .join('') +
+    '</tbody></table></div>';
+  return h + (q.busy ? '' : '<div>' + btn('qr-add', 'Adicionar para verificar', 'primary') + '</div>');
+}
 function addView() {
+  if (ui.sub === 'qr') return qrView();
   let h = '';
   if (ui.sub === 'single') {
     h +=

@@ -536,3 +536,18 @@ summary {
 details .form {
   margin-top: 12px;
 }
+.sub-row td {
+  padding-top: 0;
+}
+tr:has(+ .sub-row) > * {
+  border-bottom: 0;
+}
+.qr-iban {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.qr-iban input {
+  max-width: 320px;
+}

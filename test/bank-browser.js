@@ -27,8 +27,8 @@ const E = fs.mkdtempSync(path.join(os.tmpdir(), 'banco-'));
     const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('verificador.v1')).items);
     await page.goto(require('url').pathToFileURL(path.join(__dirname, '..', 'index.html')).href);
     await act('example-data');
-    await act('toggle', 'pay');
-    await act('go', 'pay:bank');
+    await act('toggle', 'bank');
+    await act('go', 'bank:bank');
     await act('bank-example');
 
     /* por validar: mostra o problema e não deixa marcar como paga */
@@ -42,7 +42,7 @@ const E = fs.mkdtempSync(path.join(os.tmpdir(), 'banco-'));
     await page.screenshot({ path: E + '/1-conciliar.png', fullPage: true });
     await act('see', '8');
     await act('ok', '8');
-    await act('go', 'pay:bank');
+    await act('go', 'bank:bank');
     await has('Papelaria Exemplo · FT 2026/0049', 'Valor e descrição coincidem', 'Corrige a data, que era 02/12/2026');
 
     /* desmarcar uma, acertar o resto */

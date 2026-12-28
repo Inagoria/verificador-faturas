@@ -154,6 +154,29 @@ const ACTIONS = {
     ui.drill = ui.drill === what ? '' : what;
     ui.jumpDrill = !!ui.drill;
   },
+  'qr-remove': (id) => {
+    ui.qr.rows = ui.qr.rows.filter((r) => r.id !== +id);
+  },
+  'qr-add': () => {
+    const rows = ui.qr.rows;
+    /* O nome escrito numa vale para as outras do mesmo NIF. */
+    for (const r of rows)
+      if (!r.text.f.trim()) r.text.f = (rows.find((o) => o.text.n === r.text.n && o.text.f.trim()) || r).text.f;
+    const judged = rows.map((r) => ({ r, j: C.judge(r.text) }));
+    const good = judged.filter(({ j }) => !j.bad.length);
+    const fresh = good.filter(({ j }) => !store.items.some((o) => C.sameRecord(o, j.rec)));
+    if (fresh.length) append(fresh.map(({ j }) => j.rec));
+    const left = rows.length - good.length,
+      known = good.length - fresh.length;
+    ui.qr.rows = rows.filter((r) => !good.some((g) => g.r === r));
+    ui.qr.errors = [];
+    const text = [
+      fresh.length ? many(fresh.length, 'fatura adicionada. Falta verificar.', 'faturas adicionadas. Falta verificar.') : '',
+      known ? many(known, 'já estava registada.', 'já estavam registadas.') : '',
+      left ? 'Falta o nome do fornecedor em ' + left + '.' : ''
+    ];
+    ui.note = { text: text.filter(Boolean).join(' '), undo: !!fresh.length, bad: !fresh.length && !!left };
+  },
   'bank-example': () => {
     openBank(C.splitText(EXAMPLE_BANK, ';'), 'extrato-exemplo.csv');
   },
@@ -411,6 +434,64 @@ async function readFile(file) {
   }
   render();
 }
+/* Faturas com código QR: cada ficheiro pode ter várias. */
+async function readInvoices(files) {
+  const list = Array.from(files);
+  if (!list.length) return;
+  const old = ui.qr && !ui.qr.busy ? ui.qr : { rows: [], next: 1 };
+  const q = { rows: old.rows, errors: [], next: old.next, busy: '' };
+  ui.qr = q;
+  ui.note = null;
+  for (const [k, file] of list.entries()) {
+    q.busy = 'A ler ' + (k + 1) + ' de ' + list.length + ': ' + file.name;
+    render();
+    const fail = (text) => q.errors.push({ file: file.name, text });
+    try {
+      const pages = await window.scanFile(file);
+      /* Bloqueou, apagou ou começou outra leitura entretanto. */
+      if (ui.qr !== q) return;
+      const text = pages.map((p) => p.text).join(' ');
+      const found = pages.flatMap((p) => p.codes.map((c) => ({ page: p, doc: Qr.parse(c) }))).filter((x) => x.doc);
+      if (!found.length)
+        fail(
+          pages.some((p) => p.codes.length)
+            ? 'Tem um código QR, mas não é o de uma fatura portuguesa.'
+            : 'Não encontrei o código QR. Tenta uma fotografia mais próxima e direita.'
+        );
+      const docs = new Set(found.map((x) => x.doc.text.n + x.doc.text.t));
+      for (const { page, doc } of found) {
+        const same = (r) => r.text.n === doc.text.n && r.text.t === doc.text.t;
+        if (doc.bad) fail(doc.text.t + ': ' + doc.bad + '.');
+        else if (!q.rows.some(same))
+          q.rows.push(completed(q.next++, file.name, doc, Qr.ibansIn(docs.size > 1 ? page.text : text)));
+      }
+    } catch (e) {
+      if (ui.qr !== q) return;
+      fail((e && e.message) || 'Não consegui ler.');
+    }
+  }
+  q.busy = '';
+  render();
+}
+/* O nome vem do NIF, se já conheces o fornecedor. O IBAN só da própria fatura: tirá-lo da memória
+   escondia precisamente a mudança de conta que a verificação existe para apanhar. */
+function completed(id, file, doc, inText) {
+  const known = store.items.filter((x) => x.f && C.squash(x.n).replace(/^PT/, '') === doc.text.n).pop();
+  const ibans = [...new Set(doc.ibans.concat(inText))];
+  const notes = doc.notes.slice();
+  if (ibans.length === 1) notes.push('IBAN lido da fatura: confirma');
+  if (ibans.length > 1) notes.push('A fatura tem ' + ibans.length + ' IBAN: escolhe um');
+  if (!ibans.length) notes.push('Sem IBAN: copia-o da fatura');
+  return {
+    id,
+    file,
+    notes,
+    ibans,
+    text: Object.assign({}, doc.text, { f: known ? known.f : '', i: ibans.length === 1 ? C.showIban(ibans[0]) : '' })
+  };
+}
+const dropped = (files) => (ui.sub === 'qr' ? readInvoices(files) : (ui.sub === 'bank' ? readBank : readFile)(files[0]));
+
 /* O extrato fica só em memória: não vai para o browser, para o ficheiro nem para as cópias. */
 const openBank = (rows, name) => {
   ui.bank = { rows, name, map: {}, picks: {}, ticks: {} };
@@ -455,6 +536,11 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => {
   const t = e.target;
+  if (t.dataset.qr) {
+    const [id, k] = t.dataset.qr.split(':');
+    ui.qr.rows.find((r) => r.id === +id).text[k] = t.value;
+    return;
+  }
   if (t.dataset.form) {
     (t.dataset.form === 'one-' ? ui.one : ui.edit)[t.dataset.k] = t.value;
     return;
@@ -478,6 +564,10 @@ document.addEventListener('change', (e) => {
   }
   if (t.id === 'restore') {
     restore(t.files[0]);
+    return;
+  }
+  if (t.id === 'qrfile') {
+    readInvoices(t.files);
     return;
   }
   if (t.id === 'bankfile') {
@@ -560,7 +650,7 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
     if (type !== 'dragleave') e.preventDefault();
     if (!drop) return;
     drop.classList.toggle('over', type === 'dragover');
-    if (type === 'drop') (ui.sub === 'bank' ? readBank : readFile)(e.dataTransfer.files[0]);
+    if (type === 'drop') dropped(e.dataTransfer.files);
   });
 }
 /* Outra janela aberta na mesma aplicação mudou os dados. */
