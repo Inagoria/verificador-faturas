@@ -154,6 +154,24 @@ const ACTIONS = {
     ui.drill = ui.drill === what ? '' : what;
     ui.jumpDrill = !!ui.drill;
   },
+  'bank-example': () => {
+    openBank(C.splitText(EXAMPLE_BANK, ';'), 'extrato-exemplo.csv');
+  },
+  'bank-close': () => {
+    ui.bank = null;
+  },
+  'bank-apply': () => {
+    const dates = new Map();
+    for (const r of bankResult().rows) if (canTick(r) && ticked(r)) for (const x of r.items) dates.set(x.id, r.move.date);
+    if (!dates.size) return;
+    let stamp = Date.now();
+    change(
+      store.items.map((x) =>
+        dates.has(x.id) ? Object.assign({}, x, { status: 'paid', okAt: x.okAt || stamp++, paidOn: dates.get(x.id) }) : x
+      ),
+      many(dates.size, 'fatura acertada', 'faturas acertadas') + ' com a data do banco.'
+    );
+  },
   'export-xlsx': () => {
     const name = 'custos-' + today() + '.xlsx';
     saveFile(
@@ -359,6 +377,24 @@ const ACTIONS = {
   }
 };
 
+/* Linhas e colunas de um .xlsx, CSV ou texto. */
+async function readRows(file, separator) {
+  if (file.size > 10 * 1024 * 1024) throw new Error('O ficheiro tem mais de 10 MB.');
+  const buf = await file.arrayBuffer();
+  const head = new Uint8Array(buf.slice(0, 4));
+  if (head[0] === 0x50 && head[1] === 0x4b) return window.readXlsx(buf);
+  if (head[0] === 0xd0 && head[1] === 0xcf) throw new Error('É um Excel antigo (.xls). Guarda-o como .xlsx.');
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch (e) {
+    text = new TextDecoder('windows-1252').decode(buf);
+  }
+  return C.splitText(text, separator && separator(text));
+}
+const notRead = (e) => {
+  ui.note = { text: 'Não consegui ler o ficheiro. ' + ((e && e.message) || ''), bad: true };
+};
 async function readFile(file) {
   if (!file) return;
   ui.note = null;
@@ -366,27 +402,28 @@ async function readFile(file) {
   ui.map = {};
   ui.file = null;
   try {
-    if (file.size > 10 * 1024 * 1024) throw new Error('O ficheiro tem mais de 10 MB.');
-    const buf = await file.arrayBuffer();
-    const head = new Uint8Array(buf.slice(0, 4));
-    if (head[0] === 0x50 && head[1] === 0x4b) ui.file = await window.readXlsx(buf);
-    else if (head[0] === 0xd0 && head[1] === 0xcf) throw new Error('É um Excel antigo (.xls). Guarda-o como .xlsx.');
-    else {
-      let text;
-      try {
-        text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
-      } catch (e) {
-        text = new TextDecoder('windows-1252').decode(buf);
-      }
-      ui.file = C.splitText(text);
-    }
+    const rows = await readRows(file);
+    if (!C.readTable(rows).rows.length) throw new Error('O ficheiro não tem linhas de faturas.');
+    ui.file = rows;
     ui.fileName = file.name;
-    if (!C.readTable(ui.file).rows.length) {
-      ui.file = null;
-      throw new Error('O ficheiro não tem linhas de faturas.');
-    }
   } catch (e) {
-    ui.note = { text: 'Não consegui ler o ficheiro. ' + ((e && e.message) || ''), bad: true };
+    notRead(e);
+  }
+  render();
+}
+/* O extrato fica só em memória: não vai para o browser, para o ficheiro nem para as cópias. */
+const openBank = (rows, name) => {
+  ui.bank = { rows, name, map: {}, picks: {}, ticks: {} };
+};
+async function readBank(file) {
+  if (!file) return;
+  ui.note = null;
+  try {
+    const rows = await readRows(file, Bank.separator);
+    if (rows.length < 2) throw new Error('Não tem linhas.');
+    openBank(rows, file.name);
+  } catch (e) {
+    notRead(e);
   }
   render();
 }
@@ -441,6 +478,28 @@ document.addEventListener('change', (e) => {
   }
   if (t.id === 'restore') {
     restore(t.files[0]);
+    return;
+  }
+  if (t.id === 'bankfile') {
+    readBank(t.files[0]);
+    return;
+  }
+  if (t.dataset.bankmap) {
+    /* Outras colunas, outras linhas: as escolhas anteriores deixam de valer. */
+    ui.bank.map[t.dataset.bankmap] = Number(t.value);
+    Object.assign(ui.bank, { picks: {}, ticks: {} });
+    render();
+    return;
+  }
+  if (t.dataset.pick) {
+    ui.bank.picks[t.dataset.pick] = Number(t.value);
+    delete ui.bank.ticks[t.dataset.pick];
+    render();
+    return;
+  }
+  if (t.dataset.tick) {
+    ui.bank.ticks[t.dataset.tick] = t.checked;
+    render();
     return;
   }
   if (t.id === 'paydate') {
@@ -501,7 +560,7 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
     if (type !== 'dragleave') e.preventDefault();
     if (!drop) return;
     drop.classList.toggle('over', type === 'dragover');
-    if (type === 'drop') readFile(e.dataTransfer.files[0]);
+    if (type === 'drop') (ui.sub === 'bank' ? readBank : readFile)(e.dataTransfer.files[0]);
   });
 }
 /* Outra janela aberta na mesma aplicação mudou os dados. */

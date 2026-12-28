@@ -3,6 +3,9 @@
 
 const EXAMPLE_FILE =
   'Data;Fornecedor;N.º fatura;Total;NIF;IBAN\n18/12/2026;Transportes Fictícios;7781;96,20 €;501111115;\n19/12/2026;Café Inventado;2247;58,00 €;502222220;PT50003500000000000000126\n31/02/2026;Gráfica Ensaio;FT 160;210,00 €;509999999;PT50009900000000000000119\n21/12/2026;Papelaria Exemplo;FT2026/52;a confirmar;500000000;PT50000201231234567890154\n;Total;;364,20 €;;';
+/* Extrato inventado, a condizer com as faturas do exemplo. */
+const EXAMPLE_BANK =
+  'Extrato de conta (inventado)\nPeríodo;01/12/2026 a 20/12/2026\n\nData mov.;Data valor;Descrição;Débito;Crédito;Saldo\n01/12/2026;01/12/2026;TRF LIMPEZAS MODELO A-118;1.230,00;;8.770,00\n03/12/2026;03/12/2026;TRF PAPELARIA EXEMPLO;184,50;;8.585,50\n04/12/2026;04/12/2026;TRF PAPELARIA EXEMPLO;184,50;;8.401,00\n09/12/2026;09/12/2026;RECEBIMENTO CLIENTE;;2.000,00;10.401,00\n11/12/2026;11/12/2026;COMISSAO MANUTENCAO CONTA;5,20;;10.395,80\n14/12/2026;14/12/2026;TRF PAPELARIA EXEMPLO FT 2026/0049;74,30;;10.321,50\n';
 function exampleStore() {
   const mk = (id, f, n, t, d, c, i, status, g) => ({
     id,

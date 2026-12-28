@@ -57,7 +57,7 @@
 <circle cx="76" cy="584" r="3" fill="#5b6475"/>
 <text x="90" y="590" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Pagas no banco, fora da aplicação</text>
 <circle cx="76" cy="613" r="3" fill="#5b6475"/>
-<text x="90" y="619" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Marcas como paga, com a data</text>
+<text x="90" y="619" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Marcas como paga, ou concilias o extrato</text>
 <circle cx="76" cy="642" r="3" fill="#5b6475"/>
 <text x="90" y="648" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Entra nos custos: mês, semana, categoria</text>
 <circle cx="76" cy="671" r="3" fill="#5b6475"/>

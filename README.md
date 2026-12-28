@@ -11,7 +11,8 @@ Ferramenta gratuita, para uma pessoa, que ajuda a verificar faturas de fornecedo
 1. **Adicionar:** ficheiro Excel (.xlsx) ou CSV, linhas coladas do Excel, ou uma fatura à mão. As colunas são reconhecidas em qualquer ordem e um relatório diz o que entrou e o que ficou de fora.
 2. **Verificar:** uma a uma, em tabela ou por fornecedor, com pesquisa e ordenação.
 3. **Pagar:** lista a pagar, faturas retidas e registo do que já foi pago.
-4. **Custos:** o que foi pago e o que falta pagar, por mês ou semana, por fornecedor e por categoria. Exporta para Excel ou Power BI.
+4. **Conciliar com o banco:** importas o extrato (Excel ou CSV) e cada pagamento é comparado com as faturas. Confirmas e ficam pagas com a data do banco.
+5. **Custos:** o que foi pago e o que falta pagar, por mês ou semana, por fornecedor e por categoria. Exporta para Excel ou Power BI.
 
 O que foi pago conta na data de pagamento; o que falta pagar, na data da fatura. A categoria dá-se uma vez a cada fornecedor.
 
@@ -25,6 +26,8 @@ O que foi pago conta na data de pagamento; o que falta pagar, na data da fatura.
 - IBAN ou NIF com dígito de controlo errado; data que não existe; dados em falta
 
 Já tens faturas pagas num Excel? Importa-as com **São antigas, já pagas**: os IBAN delas passam a ser os conhecidos e só os fornecedores mesmo novos dão aviso.
+
+Na conciliação: pagamentos de faturas por validar ou retidas, possíveis pagamentos em duplicado, faturas marcadas como pagas que não estão no extrato e contas diferentes (quando o extrato mostra o IBAN). O extrato fica só em memória, não é guardado.
 
 Um alerta é um pedido para confirmares, não uma prova de erro. Não haver alertas não garante que está tudo certo.
 
@@ -62,6 +65,7 @@ Lê a primeira folha do ficheiro; não lê `.xls` antigo nem PDF. Não faz pagam
 | `core.js` | regras e leitura de texto, sem ecrã |
 | `xlsx.js` | leitura de ficheiros Excel |
 | `costs.js` | contas por período, fornecedor e categoria |
+| `bank.js` | leitura do extrato e conciliação |
 | `xlsxwrite.js` | escrita do ficheiro Excel |
 | `store.js` | o que se guarda no browser e como muda |
 | `datafile.js` | o ficheiro de dados no computador |

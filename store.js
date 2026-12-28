@@ -30,6 +30,7 @@ let ui = {
   period: '',
   drill: '',
   payDate: '',
+  bank: null,
   q: '',
   field: 'all',
   sort: 'alert',
@@ -146,7 +147,7 @@ function forget() {
   undo = null;
   vault = oldVault = null;
   Object.assign(ui, { paste: '', file: null, fileName: '', map: {}, report: null, one: {}, recent: [], edit: {} });
-  Object.assign(ui, { editing: null, copyText: '', note: null, q: '', restoring: null, drill: '' });
+  Object.assign(ui, { editing: null, copyText: '', note: null, q: '', restoring: null, drill: '', bank: null });
 }
 function lock() {
   forget();

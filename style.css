@@ -523,3 +523,16 @@ input[type='date'] {
 .note .actions {
   flex-wrap: wrap;
 }
+input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  accent-color: var(--acc);
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details .form {
+  margin-top: 12px;
+}

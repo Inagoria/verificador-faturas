@@ -26,7 +26,8 @@ const SECTIONS = [
     [
       ['ready', 'Lista a pagar'],
       ['held', 'Retidas'],
-      ['paid', 'Registo de pagas']
+      ['paid', 'Registo de pagas'],
+      ['bank', 'Conciliar com o banco']
     ]
   ],
   [
@@ -50,6 +51,7 @@ const TITLES = {
   ready: ['Pronto a pagar', 'Só chega aqui o que validaste. Depois de pagares, marca como paga.'],
   held: ['Retidas', 'Não pagar até esclareceres. Podes voltar a verificá-las.'],
   paid: ['Registo de pagas', 'O que já pagaste. É com isto que as faturas novas são comparadas.'],
+  bank: ['Conciliar com o banco', 'Junta os pagamentos do extrato às faturas. Nada muda sem tu confirmares.'],
   summary: ['Custos', 'O que foi pago e o que falta pagar, por mês ou por semana.'],
   bysup: [
     'Custos por fornecedor',
@@ -746,6 +748,216 @@ const copyBox = () =>
     ? '<textarea id="copybox" rows="6" readonly aria-label="Texto para copiar">' + esc(ui.copyText) + '</textarea>'
     : '';
 
+/* ---- Conciliação com o banco ---- */
+const Bank = window.Bank;
+const statement = () => Bank.readStatement(ui.bank.rows, ui.bank.map);
+const bankResult = () => Bank.reconcile(statement(), store.items, ui.bank.picks);
+/* Só se acerta o que já tinhas validado; o resto tem de passar primeiro pela verificação. */
+const canTick = (r) => (r.kind === 'pay' || r.kind === 'date') && !r.wrongAccount && payable(r.move.date);
+const ticked = (r) => {
+  const t = ui.bank.ticks[r.move.line];
+  return t === undefined ? r.sure : t;
+};
+const names = (r) => who(r.items[0]) + ' · ' + r.items.map((x) => x.t || 'sem número').join(' + ');
+
+function bankReason(r) {
+  if (r.wrongAccount) return ['red', '■ A conta no extrato não é a da fatura. Confirma para onde foi o dinheiro.'];
+  if (r.kind === 'unchecked')
+    return [
+      'red',
+      '■ Saiu do banco, mas a fatura ' +
+        (r.items[0].status === 'held' ? 'está retida' : 'ainda não foi validada') +
+        (level(r.items[0]) ? ': ' + alertText(r.items[0]).slice(2) : '') +
+        '.'
+    ];
+  if (r.kind === 'twin') return ['red', '■ Igual a outro pagamento já encontrado. Pode ter sido pago duas vezes.'];
+  if (r.kind === 'none') return ['mut', 'Sem fatura com este valor'];
+  if (!payable(r.move.date)) return ['amb', '▲ A data do extrato é futura.'];
+  if (!r.sure && r.kind === 'done') return ['amb', '▲ Só o valor e a data coincidem.'];
+  if (!r.sure) return ['amb', '▲ Só o valor coincide. Confirma antes de marcar.'];
+  if (r.items.length > 1) return ['ok', '✓ ' + r.items.length + ' faturas somam este valor'];
+  if (r.kind === 'date')
+    return [
+      'ok',
+      r.items[0].paidOn
+        ? '✓ Já paga. Corrige a data, que era ' + C.showDate(r.items[0].paidOn)
+        : '✓ Já paga. Fica com a data do banco'
+    ];
+  return ['ok', r.picked ? '✓ Escolhida por ti' : '✓ Valor e descrição coincidem'];
+}
+function bankTable(rows, caption) {
+  const tick = rows.some(canTick);
+  return (
+    '<div class="tablebox"><table class="wide" aria-label="' +
+    caption +
+    '"><thead><tr>' +
+    (tick ? '<th class="nw">Acertar</th>' : '') +
+    '<th>Data</th><th>No extrato</th><th class="num">Valor</th><th>Fatura</th><th>Resultado</th></tr></thead><tbody>' +
+    rows
+      .map((r) => {
+        const m = r.move;
+        const [cls, text] = bankReason(r);
+        const now = r.items.length === 1 ? r.items[0].id : 0;
+        const choose = r.options.length > 1 || (r.options.length && !r.sure) || r.picked;
+        return (
+          '<tr>' +
+          (tick
+            ? '<td>' +
+              (canTick(r)
+                ? '<input type="checkbox" id="tick-' +
+                  m.line +
+                  '" data-tick="' +
+                  m.line +
+                  '"' +
+                  (ticked(r) ? ' checked' : '') +
+                  ' aria-label="Acertar ' +
+                  esc(names(r)) +
+                  '">'
+                : '') +
+              '</td>'
+            : '') +
+          '<td class="nw">' +
+          C.showDate(m.date) +
+          '</td><td>' +
+          esc(m.desc) +
+          '</td><td class="num">' +
+          C.euros(m.c) +
+          '</td><td>' +
+          (choose && r.items.length < 2
+            ? '<select id="pick-' +
+              m.line +
+              '" data-pick="' +
+              m.line +
+              '" aria-label="Fatura do pagamento da linha ' +
+              m.line +
+              '">' +
+              options(
+                [[0, 'Nenhuma']].concat(
+                  r.options.map((o) => [o.x.id, names({ items: [o.x] }) + ' (' + Costs.STATUS[o.x.status] + ')'])
+                ),
+                now
+              ) +
+              '</select>'
+            : r.items.length
+              ? esc(names(r))
+              : '—') +
+          '</td><td class="' +
+          cls +
+          '">' +
+          esc(text) +
+          (r.kind === 'unchecked' && r.items[0].status === 'new' ? ' ' + btn('see', 'Ver', 'sm', r.items[0].id) : '') +
+          '</td></tr>'
+        );
+      })
+      .join('') +
+    '</tbody></table></div>'
+  );
+}
+function bankView() {
+  if (!ui.bank)
+    return (
+      '<div class="drop" id="drop"><label for="bankfile">Escolhe o extrato do banco, ou larga-o aqui</label><span class="mut">Excel (.xlsx) ou CSV, tirado do site do banco. É lido aqui, não é enviado nem fica guardado.</span><input id="bankfile" type="file" accept=".xlsx,.csv,.tsv,.txt">' +
+      btn('bank-example', 'Experimentar com um extrato de exemplo') +
+      '</div>' +
+      (store.items.length
+        ? ''
+        : empty('Ainda não há faturas para comparar. Adiciona-as primeiro, ou carrega o exemplo em «Adicionar».'))
+    );
+  const s = statement();
+  const cols = [[-1, 'não há']];
+  for (let k = 0; k < s.width; k++) {
+    const head = ui.bank.rows.find((r) => /^dat[ae]\b/.test(C.plain(r[s.map.date] || '').trim()));
+    cols.push([k, 'coluna ' + (k + 1) + (head && head[k] ? ': ' + head[k] : '')]);
+  }
+  let h =
+    '<div class="bar between"><strong>' +
+    esc(ui.bank.name) +
+    (s.lines ? ' <span class="mut">' + C.showDate(s.from) + ' a ' + C.showDate(s.to) + '</span>' : '') +
+    '</strong>' +
+    btn('bank-close', 'Fechar extrato', 'sm') +
+    '</div><details class="card"' +
+    (s.moves.length && !s.unsure ? '' : ' open') +
+    '><summary>Colunas do extrato</summary><div class="form">' +
+    Object.keys(Bank.COLS)
+      .map(
+        (k) =>
+          '<div><label for="bank-' +
+          k +
+          '">' +
+          Bank.COLS[k] +
+          '</label><select id="bank-' +
+          k +
+          '" data-bankmap="' +
+          k +
+          '">' +
+          options(cols, s.map[k]) +
+          '</select></div>'
+      )
+      .join('') +
+    '</div></details>';
+  if (!s.moves.length)
+    return (
+      h +
+      '<div class="note bad" role="alert">Não encontrei pagamentos. Indica acima a coluna da data e a do débito ou do valor.</div>'
+    );
+  if (s.unsure)
+    h +=
+      '<div class="note warn" role="status">Não consigo distinguir o que entrou do que saiu: contei tudo como pagamento. Indica acima a coluna do débito, se houver.</div>';
+  const { rows, missing } = Bank.reconcile(s, store.items, ui.bank.picks);
+  const problem = (r) => r.wrongAccount || r.kind === 'unchecked' || r.kind === 'twin';
+  const review = rows.filter(problem);
+  const todo = rows.filter((r) => !problem(r) && (r.kind === 'pay' || r.kind === 'date'));
+  const done = rows.filter((r) => !problem(r) && r.kind === 'done');
+  const none = rows.filter((r) => r.kind === 'none');
+  const ready = todo.filter((r) => canTick(r) && ticked(r)).reduce((n, r) => n + r.items.length, 0);
+  h +=
+    '<div class="card"><div class="stats">' +
+    [
+      [rows.length, 'pagamentos no extrato', ''],
+      [todo.length, 'por acertar', 'amb'],
+      [done.length, 'já batem certo', 'ok'],
+      [review.length + missing.length, 'a rever', 'red'],
+      [none.length, 'sem fatura', 'mut']
+    ]
+      .map(([n, l, c]) => '<div><b class="' + c + '">' + n + '</b><span class="mut small">' + l + '</span></div>')
+      .join('') +
+    '</div></div>';
+  if (review.length) h += '<h2>A rever</h2>' + bankTable(review, 'A rever');
+  if (missing.length)
+    h +=
+      '<h2>Marcadas como pagas, mas não estão no extrato</h2><p class="mut">Podem ter saído de outra conta, noutra data, ou não ter sido pagas.</p><div class="tablebox"><table class="wide"><thead><tr><th>Fornecedor</th><th>Fatura</th><th class="num">Valor</th><th>Marcada como paga em</th></tr></thead><tbody>' +
+      missing
+        .map(
+          (x) =>
+            '<tr><th scope="row">' +
+            esc(who(x)) +
+            '</th><td>' +
+            cell(x, 't') +
+            '</td><td class="num">' +
+            cell(x, 'c') +
+            '</td><td>' +
+            C.showDate(x.paidOn) +
+            '</td></tr>'
+        )
+        .join('') +
+      '</tbody></table></div>';
+  if (todo.length)
+    h +=
+      '<h2>Por acertar</h2>' +
+      bankTable(todo, 'Por acertar') +
+      '<div>' +
+      (ready
+        ? btn('bank-apply', 'Acertar ' + many(ready, 'fatura', 'faturas') + ' com o banco', 'primary')
+        : '<span class="mut">Marca as que confirmas.</span>') +
+      '</div>';
+  if (done.length) h += '<h2>Já batem certo</h2>' + bankTable(done, 'Já batem certo');
+  if (none.length)
+    h +=
+      '<h2>Pagamentos sem fatura</h2><p class="mut">Comissões, impostos ou ordenados são normais aqui. Os outros pedem uma fatura.</p>' +
+      bankTable(none, 'Pagamentos sem fatura');
+  return h;
+}
+
 /* ---- Custos ---- */
 const Costs = window.Costs;
 /* O período escolhido; se ainda não há escolha, o atual ou o último com faturas. */
@@ -1114,11 +1326,13 @@ function render() {
         ? oneView()
         : ui.step === 'check'
           ? listView()
-          : ui.step === 'pay'
-            ? payView()
-            : ui.step === 'costs'
-              ? costsView()
-              : dataView();
+          : ui.sub === 'bank'
+            ? bankView()
+            : ui.step === 'pay'
+              ? payView()
+              : ui.step === 'costs'
+                ? costsView()
+                : dataView();
   drawing = true;
   $('main').innerHTML = h;
   drawing = false;

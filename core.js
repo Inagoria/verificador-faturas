@@ -80,10 +80,10 @@
     return (rest.length ? rest : g).join('|');
   }
 
-  function splitText(text) {
+  function splitText(text, separator) {
     const src = String(text).replace(/^\uFEFF/, '');
     const head = src.split('\n').find((l) => l.trim()) || '';
-    const sep = head.includes('\t') ? '\t' : head.includes(';') ? ';' : ',';
+    const sep = separator ? separator : head.includes('\t') ? '\t' : head.includes(';') ? ';' : ',';
     const rows = [];
     let row = [],
       cell = '',
