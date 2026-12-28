@@ -1,6 +1,6 @@
 # Verificador de Faturas
 
-Ferramenta gratuita, para uma pessoa, que ajuda a verificar faturas de fornecedores **antes de pagar**. Corre no browser: não há servidor, conta nem instalação.
+Ferramenta gratuita, para uma pessoa, que ajuda a verificar faturas de fornecedores **antes de pagar**. Corre no browser, sem conta nem instalação. Se quiseres, corre também como programa no teu computador, a que podes ligar o Claude.
 
 **Experimentar:** https://inagoria.github.io/verificador-faturas/
 
@@ -42,7 +42,22 @@ Abre o [site](https://inagoria.github.io/verificador-faturas/), ou faz **Code �
 
 ## Os teus dados
 
-Ficam no browser onde os meteste (e, se quiseres, num ficheiro teu). Limpar o histórico ou os dados do site apaga-os: guarda cópias em **Os meus dados**, ou liga um ficheiro. Se tiveres alterações sem cópia, a aplicação lembra-te. A aplicação não envia os teus dados para lado nenhum.
+Ficam no browser onde os meteste (e, se quiseres, num ficheiro teu). Limpar o histórico ou os dados do site apaga-os: guarda cópias em **Os meus dados**, ou liga um ficheiro. Se tiveres alterações sem cópia, a aplicação lembra-te. A aplicação não envia os teus dados para lado nenhum; se lhe ligares uma IA, lê a secção seguinte.
+
+## No teu computador, com o Claude (opcional)
+
+Um programa pequeno (`servidor/`, sem dependências) serve a aplicação em `http://127.0.0.1:4820`, só para esse computador, e guarda os dados na pasta «Verificador de Faturas» do teu utilizador, com uma cópia por dia. Por MCP, uma IA pode usar os mesmos dados.
+
+| A IA pode | A IA não pode |
+|---|---|
+| adicionar faturas que leu, sempre por verificar e com a marca «Lida por IA» | validar, marcar como paga, corrigir ou apagar |
+| ver alertas e o que falta pagar, sem os IBAN | saltar as regras: os alertas são os da aplicação |
+
+**Ligar ao Claude para computador:** cria a extensão com `npm run extensao` e instala o ficheiro `verificador-faturas.mcpb` nas definições do Claude, em Extensões. Não precisa de Node instalado; a aplicação fica disponível enquanto o Claude estiver aberto.
+
+**Só o programa:** com o [Node](https://nodejs.org) 20 ou mais recente, abre `iniciar-windows.bat` ou `iniciar-mac.command` (ou `npm run servidor`). Para trazer o que tens no site, guarda lá uma cópia e repõe-na aqui.
+
+**O que sai do computador:** o que deres à IA para ler e as respostas que ela pede vão para o serviço dessa IA. O programa recusa pedidos de outros sites e de outros computadores, mas não protege de outros programas que já corram no teu.
 
 ## Palavra-passe (opcional)
 
@@ -80,13 +95,15 @@ Lê a primeira folha do ficheiro; não lê `.xls` antigo. De uma fotografia lê 
 | `cifra.js` | cifra com palavra-passe |
 | `views.js` | o que aparece no ecrã |
 | `app.js` | o que acontece quando carregas ou escreves |
+| `remote.js` | conversa com o programa em `servidor/` e junta o que mudou dos dois lados |
+| `servidor/` | `servidor.js` (página e pedidos), `dados.js` (disco e cópias), `ia.js` (o que a IA pode fazer), `mcp.js` (protocolo) |
 | `example.js` | faturas inventadas para experimentar |
 
 Sem passo de construção. As únicas bibliotecas são jsQR e pdf.js (Apache-2.0), guardadas em `lib/` e carregadas só para ler PDF e códigos QR.
 
 ## Testes
 
-- `npm test`: regras, leitura de Excel e cifra (só precisa do Node)
+- `npm test`: regras, leitura de Excel, cifra, servidor e MCP (só precisa do Node)
 - `npm install && npm run test:browser`: usa a aplicação num browser (instala o Playwright)
 
 Feita com apoio de IA. O tipo de letra IBM Plex Sans tem licença própria em `fonts/LICENSE.txt`.

@@ -334,6 +334,8 @@
     }
   }
 
+  /* Fica sempre como alerta: assim nunca é validada em conjunto com as que não têm nenhum. */
+  const READ_BY_AI = 'Lida por IA';
   function checkOne(x, index, today) {
     const out = [];
     const add = (level, short, title, why, hot, ref) => out.push({ level, short, title, why, hot, ref: ref ? ref.id : null });
@@ -423,6 +425,8 @@
       add(1, 'Data estranha', 'Não percebi a data', '"' + x.d + '" não existe ou está num formato que não conheço.', ['d']);
     const missing = FIELDS.filter((k) => x[k] === null || x[k] === '');
     if (missing.length) add(1, 'Faltam dados', 'Faltam dados', 'Sem ' + missing.map((k) => NAMES[k]).join(', ') + '.', missing);
+    if (x.a && !confirmed(x))
+      add(1, READ_BY_AI, 'Lida por IA', 'Compara cada campo com a fatura antes de validares: a IA pode ter lido mal.', []);
     return out.sort((a, b) => b.level - a.level);
   }
 
@@ -470,10 +474,29 @@
       if (Number.isInteger(x.p) && x.p >= 0 && x.p <= 365) items[items.length - 1].p = x.p;
       /* NIF do cliente que vem na fatura. */
       if (/^[A-Z0-9]{5,15}$/.test(str(x.b))) items[items.length - 1].b = x.b;
+      if (x.a === 1) items[items.length - 1].a = 1; /* lida por uma IA */
       const l = cleanLayout(x.l);
       if (l) items[items.length - 1].l = l;
     }
     return { v: 1, items };
+  }
+
+  /* Categoria e prazo passam do fornecedor para as faturas novas dele. */
+  function inherit(records, items) {
+    const having = (k) => {
+      const known = [];
+      for (const x of items) if (x[k] !== undefined && !known.some((o) => sameSupplier(o, x))) known.push(x);
+      return known;
+    };
+    const known = { g: having('g'), p: having('p') };
+    return records.map((r) => {
+      const next = Object.assign({}, r);
+      for (const k of ['g', 'p']) {
+        const o = known[k].find((y) => sameSupplier(y, r));
+        if (o) next[k] = o[k];
+      }
+      return next;
+    });
   }
 
   /* Quando se tem de pagar: a data da própria fatura (v) ou, sem ela, o prazo do fornecedor em dias (p). */
@@ -527,6 +550,8 @@
     sameRecord,
     check,
     checkAll,
+    READ_BY_AI,
+    inherit,
     cleanStore
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;

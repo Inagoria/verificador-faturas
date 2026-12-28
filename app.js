@@ -344,6 +344,9 @@ const ACTIONS = {
     ui.note = { text: 'Cópia descarregada: ' + name + '. Confirma que está na pasta das transferências.' };
     render();
   },
+  'copy-config': () => {
+    copy(claudeConfig(), 'Copiado.');
+  },
   'copy-later': () => {
     setCopyMeta({ later: Date.now() + 7 * C.DAY });
   },
@@ -388,6 +391,18 @@ const ACTIONS = {
       /* não havia onde guardar */
     }
     if (!vault && !locked) return change([], 'Apagado.');
+    if (Remote)
+      return slowly(
+        async () => {
+          const data = await Remote.order('apagar');
+          forget();
+          takeRemote(data);
+          go('add', 'qr');
+          ui.note = { text: 'Apagado.' };
+        },
+        [],
+        'Não consegui apagar.'
+      );
     /* Com cifra não há «Anular»: apaga a chave e os dados de vez. */
     const wasLocked = locked;
     forget();
@@ -401,6 +416,16 @@ const ACTIONS = {
     if (password) slowly(() => unlock(password), ['pw-unlock'], 'Palavra-passe errada, ou os dados foram alterados.');
   },
   lock: async () => {
+    if (Remote) {
+      try {
+        await saved();
+        await Remote.order('trancar');
+        lock();
+      } catch (e) {
+        ui.note = { text: 'Não bloqueei: não consigo falar com o programa.', bad: true };
+      }
+      return render();
+    }
     /* Acaba primeiro de gravar o que houver. */
     await writing;
     await window.DataFile.sync();
@@ -457,7 +482,7 @@ const ACTIONS = {
         ui.restoring = null;
         if (!data) return notACopy();
         /* Uma cópia cifrada não passa a ficar legível no browser. */
-        if (!vault) await adopt(opened.vault);
+        if (!vault) await (Remote ? protect(password) : adopt(opened.vault));
         restored(data.items);
       },
       ['pw-restore'],
@@ -792,16 +817,17 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
 }
 /* Outra janela aberta na mesma aplicação mudou os dados. */
 window.addEventListener('storage', (e) => {
-  if (e.key === KEY) reread().then(render);
+  if (e.key === KEY && !Remote) reread().then(render);
 });
 
-function start(saved) {
+async function start(saved) {
   if (saved && saved.sub && TITLES[saved.sub]) ui = Object.assign(ui, saved, { busy: false });
-  load();
+  if (Remote) takeRemote(await Remote.start(remoteHost));
+  else load();
   /* Dados de antes de haver lembrete: conta a partir de hoje. */
   if (store.items.length && !copyMeta().at) uncopied();
   render();
-  window.DataFile.start(dataFileHost);
+  if (!Remote) window.DataFile.start(dataFileHost);
   window.ExcelFile.start(excelHost);
 }
 const hot = window.claude && window.claude.hot;

@@ -1,0 +1,20 @@
+{
+  "manifest_version": "0.3",
+  "name": "verificador-faturas",
+  "display_name": "Verificador de Faturas",
+  "version": "1.0.0",
+  "description": "O Claude lê faturas de fornecedores, põe-nas por verificar e mostra os alertas. Validar e pagar é só contigo.",
+  "long_description": "Abre o Verificador de Faturas em http://127.0.0.1:4820 enquanto o Claude estiver aberto e guarda os dados na pasta «Verificador de Faturas» do teu utilizador. O Claude só pode adicionar faturas por verificar e consultar alertas e totais.",
+  "author": { "name": "Inagoria", "url": "https://github.com/Inagoria/verificador-faturas" },
+  "server": {
+    "type": "node",
+    "entry_point": "servidor/mcp.js",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/servidor/mcp.js"] }
+  },
+  "tools": [
+    { "name": "adicionar_faturas", "description": "Adiciona faturas por verificar" },
+    { "name": "ver_alertas", "description": "Mostra os alertas por resolver" },
+    { "name": "resumo_a_pagar", "description": "Mostra o que falta pagar" }
+  ],
+  "compatibility": { "platforms": ["darwin", "win32"], "runtimes": { "node": ">=20" } }
+}

@@ -3,7 +3,9 @@
   "private": true,
   "scripts": {
     "test": "node --test test/*.test.js",
-    "test:browser": "node test/browser.js && node test/file-browser.js && node test/crypto-browser.js && node test/costs-browser.js && node test/bank-browser.js && node test/qr-browser.js && node test/capture-browser.js && node test/guide-browser.js && node test/due-browser.js && node test/excel-browser.js"
+    "test:browser": "node test/browser.js && node test/file-browser.js && node test/crypto-browser.js && node test/costs-browser.js && node test/bank-browser.js && node test/qr-browser.js && node test/capture-browser.js && node test/guide-browser.js && node test/due-browser.js && node test/excel-browser.js && node test/servidor-browser.js",
+    "servidor": "node servidor/iniciar.js",
+    "extensao": "npx --yes @anthropic-ai/mcpb@2 pack . verificador-faturas.mcpb"
   },
   "devDependencies": {
     "playwright": "^1.50.0"

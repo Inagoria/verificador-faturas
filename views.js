@@ -41,9 +41,10 @@ const SECTIONS = [
       ['bycat', 'Por categoria']
     ]
   ],
-  ['data', 'Os meus dados', [['backup', 'Palavra-passe e cópias']]]
+  ['data', 'Os meus dados', [['backup', 'Palavra-passe e cópias']].concat(Remote ? [['claude', 'Ligar ao Claude']] : [])]
 ];
 const TITLES = {
+  claude: ['Ligar ao Claude', 'O Claude lê as faturas e põe-nas aqui por verificar. Quem valida és tu.'],
   file: ['Excel ou CSV', 'As colunas são reconhecidas e tu confirmas antes de adicionar.'],
   qr: [
     'PDF ou fotografia',
@@ -144,7 +145,8 @@ function side() {
   const flagged = pending.filter((x) => level(x)).sort(SORTS.alert);
   let h =
     '<div class="brand"><strong>Verificador de faturas</strong><span class="mut small">' +
-    (vault || locked ? 'Dados cifrados neste browser' : 'Os dados ficam neste browser') +
+    (vault || locked ? 'Dados cifrados ' : 'Os dados ficam ') +
+    HERE +
     '</span></div>';
   if (locked) {
     $('side').innerHTML = h;
@@ -277,7 +279,13 @@ function lockedView() {
   if (ui.note) h += '<div class="note bad" role="alert"><span>' + esc(ui.note.text) + '</span></div>';
   h += askSecret('Desbloquear', 'Sem a palavra-passe não há forma de as recuperar.', 'pw-unlock', 'unlock', 'Desbloquear');
   h +=
-    '<div class="card"><h2>Esqueci-me da palavra-passe</h2><p class="mut">Só podes apagar o que está neste browser e começar de novo. O ficheiro no computador não é apagado.</p><p class="bar">' +
+    '<div class="card"><h2>Esqueci-me da palavra-passe</h2><p class="mut">Só podes apagar o que está ' +
+    HERE +
+    ' e começar de novo. ' +
+    (Remote
+      ? 'As cópias diárias não são apagadas, mas pedem a mesma palavra-passe.'
+      : 'O ficheiro no computador não é apagado.') +
+    '</p><p class="bar">' +
     (ui.confirmWipe ? btn('wipe-yes', 'Sim, apagar tudo') + btn('wipe-no', 'Não') : btn('wipe', 'Apagar tudo…')) +
     '</p></div>';
   return h;
@@ -285,7 +293,13 @@ function lockedView() {
 function passwordCard() {
   if (!vault)
     return (
-      '<div class="card secret"><h2>Proteger com palavra-passe</h2><p class="mut">Cifra o que fica neste browser, o ficheiro no computador e as cópias que fizeres a partir de agora. <strong>Se a esqueceres, não há recuperação.</strong> Cópias antigas continuam legíveis: apaga-as.</p>' +
+      '<div class="card secret"><h2>Proteger com palavra-passe</h2><p class="mut">' +
+      (Remote
+        ? 'Cifra os dados e as cópias diárias. Sempre que o programa abrir tens de a escrever, e até lá o Claude também não vê nada. '
+        : 'Cifra o que fica neste browser, o ficheiro no computador e as cópias que fizeres a partir de agora. ') +
+      '<strong>Se a esqueceres, não há recuperação.</strong> Cópias ' +
+      (Remote ? 'que já descarregaste' : 'antigas') +
+      ' continuam legíveis: apaga-as.</p>' +
       secretField('pw-new', 'Palavra-passe (pelo menos 8 caracteres)', 'protect', true) +
       secretField('pw-again', 'Repete a palavra-passe', 'protect', true) +
       '<p class="bar">' +
@@ -1602,7 +1616,40 @@ function dataFileNotice() {
     ];
   return null;
 }
+function folderCard() {
+  const at = Remote.state.info;
+  return (
+    '<div class="card"><h2>Onde estão os dados</h2><p class="mut">' +
+    (at ? 'Na pasta <strong class="path">' + esc(at.folder) + '</strong>. ' : '') +
+    'Há uma cópia por cada dia em que mudas alguma coisa (as últimas 30), em «copias». Estão no mesmo computador: guarda também uma fora dele, de vez em quando.</p></div>'
+  );
+}
+/* O que se junta às definições do Claude, se não se usar a extensão. */
+function claudeConfig() {
+  const at = Remote.state.info;
+  const entry = { command: at.node, args: [at.mcp], env: { VERIFICADOR_PASTA: at.folder, VERIFICADOR_PORTA: location.port } };
+  return JSON.stringify({ mcpServers: { 'verificador-faturas': entry } }, null, 2);
+}
+function claudeView() {
+  const at = Remote.state.info;
+  const last = at && at.usedByAi ? new Date(at.usedByAi).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  return (
+    '<div class="card"><h2>' +
+    (last ? '✓ Ligado' : 'Ainda sem pedidos do Claude') +
+    '</h2><p class="mut">' +
+    (last ? 'Último pedido: ' + esc(last) + '.' : 'Desde que o programa abriu, o Claude ainda não pediu nada.') +
+    '</p></div>' +
+    '<div class="card"><h2>O que lhe podes pedir</h2><ul class="steps"><li>«Lê estas faturas e põe-nas no Verificador.»</li><li>«Que alertas tenho por resolver?»</li><li>«Quanto tenho a pagar esta semana?»</li></ul>' +
+    '<p class="mut"><strong>Não pode</strong> validar, marcar como paga, corrigir nem apagar.</p></div>' +
+    '<div class="card"><h2>O que sai do computador</h2><p class="mut">As faturas que lhe deres para ler e as respostas daqui (fornecedor, NIF nos alertas, número, valor e datas; nunca IBAN) vão para o serviço da IA que usares. Não uses faturas de uma empresa sem autorização dela.</p></div>' +
+    '<div class="card"><h2>Ligar</h2><p class="mut">O mais simples é instalar a extensão <strong>verificador-faturas.mcpb</strong> na aplicação do Claude para computador. Em alternativa, junta isto ao ficheiro <strong>claude_desktop_config.json</strong> do Claude e volta a abri-lo:</p>' +
+    (at ? '<pre class="config">' + esc(claudeConfig()) + '</pre><p class="bar">' + btn('copy-config', 'Copiar') + '</p>' : '') +
+    copyBox() +
+    '</div>'
+  );
+}
 function dataFileCard() {
+  if (Remote) return folderCard();
   const f = window.DataFile.state;
   let h = '<div class="card"><h2>Ficheiro no computador</h2>';
   if (!f.supported)
@@ -1638,7 +1685,9 @@ function dataView() {
     dataFileCard() +
     '<div class="card"><h2>Guardar</h2><p class="mut">' +
     many(store.items.length, 'fatura guardada', 'faturas guardadas') +
-    ' neste browser. ' +
+    ' ' +
+    HERE +
+    '. ' +
     (store.items.length ? copyStatus() : '') +
     '</p><p class="bar">' +
     (inClaude ? '' : btn('download', 'Guardar num ficheiro', 'primary')) +
@@ -1649,7 +1698,11 @@ function dataView() {
   h +=
     '<div class="card"><h2><label for="restore">Repor uma cópia</label></h2><p class="mut">Substitui tudo o que está agora na aplicação.</p><input id="restore" type="file" accept=".json,.txt"></div>';
   h +=
-    '<div class="card"><h2>Apagar tudo</h2><p class="mut">Apaga as faturas e a memória dos fornecedores deste browser. Os ficheiros no computador (o de dados e o Excel) não são apagados: deixam só de estar ligados.</p><p class="bar">' +
+    '<div class="card"><h2>Apagar tudo</h2><p class="mut">Apaga as faturas e a memória dos fornecedores. ' +
+    (Remote
+      ? 'As cópias diárias e o Excel não são apagados.'
+      : 'Os ficheiros no computador (o de dados e o Excel) não são apagados: deixam só de estar ligados.') +
+    '</p><p class="bar">' +
     (ui.confirmWipe ? btn('wipe-yes', 'Sim, apagar tudo', 'primary') + btn('wipe-no', 'Não') : btn('wipe', 'Apagar tudo…')) +
     '</p></div>';
   return h;
@@ -1679,6 +1732,13 @@ function render() {
   if (keep && (active.dataset.cat || active.dataset.paid || active.dataset.term)) keep.value = active.value;
   side();
   let h = '<div><h1>' + TITLES[ui.sub][0] + '</h1><p class="mut">' + TITLES[ui.sub][1] + '</p></div>';
+  if (Remote && Remote.state.off)
+    h +=
+      '<div class="note bad" role="alert"><span><strong>O programa fechou.</strong> Volta a abri-lo (ou ao Claude) e deixa esta página aberta: ' +
+      (Remote.unsaved()
+        ? 'o que mudaste entretanto só fica guardado nessa altura.'
+        : 'até lá, nada do que mudares fica guardado.') +
+      '</span></div>';
   if (storageProblem) h += '<div class="note bad" role="alert">' + esc(storageProblem) + '</div>';
   if (window.DataFile.state.status === 'password')
     h += askSecret(
@@ -1702,7 +1762,8 @@ function render() {
     h +=
       '<div class="note warn" role="status"><span>' +
       copyStatus() +
-      ' Se limpares o browser, perdes estas faturas.</span><span class="actions">' +
+      (Remote ? ' Se o computador avariar' : ' Se limpares o browser') +
+      ', perdes estas faturas.</span><span class="actions">' +
       (inClaude ? btn('go', 'Fazer uma cópia', 'sm', 'data:backup') : btn('download', 'Guardar cópia agora', 'sm')) +
       btn('copy-later', 'Lembrar daqui a uma semana', 'sm') +
       '</span></div>';
@@ -1731,7 +1792,9 @@ function render() {
               ? payView()
               : ui.step === 'costs'
                 ? costsView()
-                : dataView();
+                : ui.sub === 'claude'
+                  ? claudeView()
+                  : dataView();
   drawing = true;
   $('main').innerHTML = h;
   drawing = false;

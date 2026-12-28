@@ -698,3 +698,16 @@ details ol {
     font-size: 13px;
   }
 }
+
+/* ---- Ligar ao Claude ---- */
+.path {
+  overflow-wrap: anywhere;
+}
+.config {
+  overflow-x: auto;
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line, #d9dee7);
+  border-radius: 6px;
+  font-size: 13px;
+}

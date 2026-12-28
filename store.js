@@ -6,6 +6,9 @@ const KEY = 'verificador.v1';
 const F = C.FIELDS,
   N = C.NAMES;
 const inClaude = !!window.claude;
+/* Com o programa em servidor/, os dados ficam nele e nada das faturas fica no browser. */
+const Remote = window.Remote;
+const HERE = Remote ? 'neste computador' : 'neste browser';
 /* No telemóvel o menu fica por cima: só abre a secção atual e salta para o conteúdo. */
 const narrow = () => window.matchMedia('(max-width: 760px)').matches;
 const $ = (id) => document.getElementById(id);
@@ -55,7 +58,8 @@ let ui = {
 };
 let undo = null;
 
-/* Cifra: vault é a chave em uso; oldVault serve só para reescrever o que ficou com a anterior. */
+/* Com o programa, a chave fica nele e vault só diz se há palavra-passe.
+   Cifra: vault é a chave em uso; oldVault serve só para reescrever o que ficou com a anterior. */
 const Cifra = window.Cifra;
 let vault = null;
 let oldVault = null;
@@ -125,6 +129,7 @@ function save() {
 }
 /* removing: só quando se retira a palavra-passe é que texto legível pode substituir texto cifrado. */
 function keepLocal(removing) {
+  if (Remote) return (writing = Remote.push());
   const text = JSON.stringify(store);
   const key = vault;
   const put = (out) => {
@@ -165,7 +170,65 @@ function lock() {
   ui.confirmWipe = false;
   locked = true;
 }
+/* O que veio do programa passa para a memória. */
+function takeRemote(data) {
+  locked = data.locked;
+  vault = data.sealed;
+  store = { v: 1, items: data.items };
+  undo = null;
+}
+const remoteHost = {
+  items: () => store.items,
+  busy: () => ui.busy,
+  changed: () => render(),
+  failed: (why) => {
+    storageProblem = 'Ainda não está guardado: ' + why;
+    render();
+  },
+  saved: () => {
+    if (!storageProblem) return;
+    storageProblem = '';
+    render();
+  },
+  lockedOutside: () => {
+    lock();
+    render();
+  },
+  /* O Claude ou outra janela mudaram os dados e aqui não havia nada por guardar. */
+  outside: (data, before) => {
+    const opened = locked;
+    takeRemote(data);
+    const old = new Set(before.map((x) => x.id));
+    const fresh = opened ? [] : store.items.filter((x) => x.a && x.status === 'new' && !old.has(x.id));
+    if (fresh.length)
+      ui.note = {
+        text: many(fresh.length, 'fatura nova lida', 'faturas novas lidas') + ' pela IA. Falta verificar.',
+        next: VERIFY
+      };
+    else if (ui.note) ui.note = Object.assign({}, ui.note, { undo: false });
+    window.ExcelFile.sync();
+    render();
+  },
+  /* Mudou dos dois lados ao mesmo tempo. */
+  joined: ({ items, moved, clash }) => {
+    store = { v: 1, items };
+    undo = null;
+    ui.recent = ui.recent.map((id) => moved.get(id) || id);
+    if (clash)
+      ui.note = {
+        text:
+          many(clash, 'fatura foi mudada', 'faturas foram mudadas') +
+          ' noutra janela ao mesmo tempo. Ficou a versão de lá: confirma.',
+        bad: true
+      };
+    render();
+  }
+};
 async function unlock(password) {
+  if (Remote) {
+    takeRemote(await Remote.order('abrir', { password }));
+    return syncFiles();
+  }
   const raw = stored();
   const opened = await Cifra.unlock(password, raw);
   vault = opened.vault;
@@ -186,13 +249,27 @@ function adopt(next) {
   }
   return keepLocal();
 }
+/* Antes de fechar os dados à chave, tem de estar tudo guardado. */
+async function saved() {
+  await writing;
+  if (Remote.unsaved()) throw new Error('há alterações por guardar');
+}
 async function protect(password) {
+  if (Remote) {
+    await saved();
+    takeRemote(await Remote.order('proteger', { password }));
+    return setCopyMeta({ at: 0, since: Date.now(), later: 0 });
+  }
   await adopt(await Cifra.create(password));
   /* As cópias antigas são para apagar: falta uma nova, já cifrada. */
   setCopyMeta({ at: 0, since: Date.now(), later: 0 });
   window.DataFile.sync();
 }
 async function unprotect(password) {
+  if (Remote) {
+    await saved();
+    return takeRemote(await Remote.order('retirar', { password }));
+  }
   /* Confirma a palavra-passe antes de deixar tudo legível. */
   await Cifra.unlock(password, stored());
   await writing;
@@ -226,6 +303,10 @@ async function reread() {
   load();
 }
 const backup = async () => {
+  if (Remote) {
+    await saved();
+    return Remote.copy();
+  }
   const text = JSON.stringify(store);
   return vault ? Cifra.seal(vault, text) : text;
 };
@@ -309,23 +390,7 @@ const CATEGORIES = [
 ];
 const categories = () =>
   [...new Set(CATEGORIES.concat(store.items.map((x) => x.g || '')))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
-/* Categoria e prazo passam do fornecedor para as faturas novas dele. */
-function inherit(records) {
-  const having = (k) => {
-    const known = [];
-    for (const x of store.items) if (x[k] !== undefined && !known.some((o) => C.sameSupplier(o, x))) known.push(x);
-    return known;
-  };
-  const known = { g: having('g'), p: having('p') };
-  return records.map((r) => {
-    const next = Object.assign({}, r);
-    for (const k of ['g', 'p']) {
-      const o = known[k].find((y) => C.sameSupplier(y, r));
-      if (o) next[k] = o[k];
-    }
-    return next;
-  });
-}
+const inherit = (records) => C.inherit(records, store.items);
 /* Prazo de pagamento em dias; vazio tira-o. Devolve falso se não for um número de 0 a 365. */
 function setTerm(id, text) {
   const x = item(id);
