@@ -1,4 +1,4 @@
-Bibliotecas de terceiros, só usadas para ler o código QR (carregadas quando é preciso, nunca da internet):
+Bibliotecas de terceiros, só usadas para ler PDF e códigos QR (carregadas quando é preciso, nunca da internet):
 
 - `jsqr.js`: jsQR 1.4.0, Apache-2.0
 - `pdf.js`: pdfjs-dist 6.5.438, Apache-2.0, junto num só script

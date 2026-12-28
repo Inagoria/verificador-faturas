@@ -11,7 +11,7 @@
 <circle cx="1076" cy="223" r="3" fill="#5b6475"/>
 <text x="1090" y="229" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Linhas coladas do Excel</text>
 <circle cx="1076" cy="252" r="3" fill="#5b6475"/>
-<text x="1090" y="258" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Código QR: PDF ou fotografia</text>
+<text x="1090" y="258" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">PDF ou fotografia: QR ou texto</text>
 <circle cx="1076" cy="281" r="3" fill="#5b6475"/>
 <text x="1090" y="287" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Uma fatura escrita à mão</text>
 <path d="M930 585 C990.0 585 990.0 491.0 1050 491.0" fill="none" stroke="#26408f" stroke-width="3" opacity="0.55"/>

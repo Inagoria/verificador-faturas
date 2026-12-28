@@ -8,7 +8,7 @@ Ferramenta gratuita, para uma pessoa, que ajuda a verificar faturas de fornecedo
 
 ## O fluxo
 
-1. **Adicionar:** ficheiro Excel (.xlsx) ou CSV, código QR de faturas portuguesas (PDF ou fotografia), linhas coladas do Excel, ou uma fatura à mão. As colunas são reconhecidas em qualquer ordem e um relatório diz o que entrou e o que ficou de fora.
+1. **Adicionar:** ficheiro Excel (.xlsx) ou CSV, faturas em PDF ou fotografia (pelo código QR ou, num PDF sem ele, pelo texto, com a página ao lado para confirmares), linhas coladas do Excel, ou uma fatura à mão. As colunas são reconhecidas em qualquer ordem e um relatório diz o que entrou e o que ficou de fora.
 2. **Verificar:** uma a uma, em tabela ou por fornecedor, com pesquisa e ordenação.
 3. **Pagar:** lista a pagar, vencimentos (em atraso, próximos 7 dias), faturas retidas e registo do que já foi pago. O vencimento vem da fatura ou do prazo que deres ao fornecedor.
 4. **Conciliar com o banco:** importas o extrato (Excel ou CSV) e cada pagamento é comparado com as faturas. Confirmas e ficam pagas com a data do banco.
@@ -58,7 +58,7 @@ Em **Os meus dados** podes ligar um ficheiro `.json`: cada alteração passa a s
 
 ## Limites
 
-Lê a primeira folha do ficheiro; não lê `.xls` antigo. De um PDF ou fotografia lê só o código QR das faturas portuguesas (e o IBAN, se estiver escrito no texto do PDF): o QR não traz o nome do fornecedor. Não faz pagamentos nem confirma que uma conta pertence ao fornecedor.
+Lê a primeira folha do ficheiro; não lê `.xls` antigo. De uma fotografia lê só o código QR das faturas portuguesas, que não traz o nome do fornecedor. De um PDF sem QR procura os dados no texto e aprende onde cada fornecedor os põe; não lê digitalizações, letra manuscrita nem as linhas de artigos, e só aceita valores em euros. Não faz pagamentos nem confirma que uma conta pertence ao fornecedor.
 
 ## O código
 
@@ -68,7 +68,8 @@ Lê a primeira folha do ficheiro; não lê `.xls` antigo. De um PDF ou fotografi
 | `xlsx.js` | leitura de ficheiros Excel |
 | `costs.js` | contas por período, fornecedor e categoria |
 | `bank.js` | leitura do extrato e conciliação |
-| `qr.js`, `scan.js` | código QR das faturas; `lib/` tem as duas bibliotecas que o leem |
+| `qr.js`, `scan.js` | código QR e texto das faturas; `lib/` tem as duas bibliotecas que os leem |
+| `capture.js` | encontra os dados no texto de um PDF e aprende por fornecedor |
 | `excelfile.js` | o Excel que se atualiza sozinho |
 | `xlsxwrite.js` | escrita do ficheiro Excel |
 | `store.js` | o que se guarda no browser e como muda |
@@ -78,7 +79,7 @@ Lê a primeira folha do ficheiro; não lê `.xls` antigo. De um PDF ou fotografi
 | `app.js` | o que acontece quando carregas ou escreves |
 | `example.js` | faturas inventadas para experimentar |
 
-Sem passo de construção. As únicas bibliotecas são jsQR e pdf.js (Apache-2.0), guardadas em `lib/` e carregadas só para ler códigos QR.
+Sem passo de construção. As únicas bibliotecas são jsQR e pdf.js (Apache-2.0), guardadas em `lib/` e carregadas só para ler PDF e códigos QR.
 
 ## Testes
 

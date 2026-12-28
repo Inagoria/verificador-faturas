@@ -1,4 +1,4 @@
-/* Encontra códigos QR em fotografias e PDF, no browser. As bibliotecas só são carregadas quando são precisas. */
+/* Encontra códigos QR em fotografias e PDF, e o texto dos PDF, no browser. As bibliotecas só são carregadas quando são precisas. */
 (function (root) {
   'use strict';
   const loaded = new Map();
@@ -77,6 +77,20 @@
     return [{ codes: found, text: '' }];
   }
 
+  /* O texto com o sítio de cada pedaço, já com a página direita. Fica de fora o que está escrito de lado. */
+  function placed(items, m) {
+    return items.flatMap((it) => {
+      if (!it.str || !it.str.trim()) return [];
+      const t = it.transform;
+      const dx = m[0] * t[0] + m[2] * t[1],
+        dy = m[1] * t[0] + m[3] * t[1];
+      if (dx <= 0 || Math.abs(dy) > dx * 0.05) return [];
+      const h = it.height || Math.hypot(t[2], t[3]);
+      return [{ s: it.str, x: m[0] * t[4] + m[2] * t[5] + m[4], y: m[1] * t[4] + m[3] * t[5] + m[5], w: it.width, h }];
+    });
+  }
+  const picture = (canvas) => new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
+
   async function fromPdf(buf) {
     await script('lib/pdf.js');
     const task = root.PdfJs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, enableXfa: false, verbosity: 0 });
@@ -87,14 +101,17 @@
         const page = await doc.getPage(n);
         const base = page.getViewport({ scale: 1 });
         const longest = Math.max(base.width, base.height);
+        let image = null;
         const found = await attempt([1700, 2700], async (size) => {
           const viewport = page.getViewport({ scale: size / longest });
           const s = sheet(viewport.width, viewport.height);
           await page.render({ canvas: s.canvas, canvasContext: s.g, viewport }).promise;
+          image = image || (await picture(s.canvas));
           return s;
         });
-        const text = (await page.getTextContent()).items.map((x) => x.str || '').join(' ');
-        pages.push({ codes: found, text });
+        const items = (await page.getTextContent()).items;
+        const text = items.map((x) => x.str || '').join(' ');
+        pages.push({ codes: found, text, image, w: base.width, h: base.height, items: placed(items, base.transform) });
       }
     } catch (e) {
       throw new Error(
@@ -106,7 +123,7 @@
     return pages;
   }
 
-  /* [{ codes: [texto dos QR], text: texto da página }] */
+  /* [{ codes: [texto dos QR], text: texto da página }]; de um PDF também { image, w, h, items } */
   async function scan(file) {
     if (file.size > 25 * 1024 * 1024) throw new Error('O ficheiro tem mais de 25 MB.');
     await script('lib/jsqr.js');

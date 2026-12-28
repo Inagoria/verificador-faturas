@@ -181,6 +181,41 @@ const ACTIONS = {
     ];
     ui.note = { text: text.filter(Boolean).join(' '), undo: !!fresh.length, bad: !fresh.length && !!left };
   },
+  'doc-remove': () => {
+    dropDoc(ui.qr.docs[0]);
+    ui.note = null;
+  },
+  'doc-page': (step) => {
+    const doc = ui.qr.docs[0];
+    doc.page = Math.min(doc.urls.length - 1, Math.max(0, doc.page + Number(step)));
+  },
+  'doc-pick': (at) => {
+    const doc = ui.qr.docs[0],
+      k = doc.active,
+      cand = Capture.choices(doc, k)[+at];
+    doc.text[k] = cand.value;
+    doc.from[k] = { cand, how: 'escolhido por ti' };
+    const next = Capture.KEYS.slice(Capture.KEYS.indexOf(k)).find((x) => x !== 'v' && !doc.text[x]);
+    if (next) turnTo(doc, next);
+    /* Depois do redesenho. No telemóvel não, para não abrir o teclado por cima da fatura. */
+    if (!matchMedia('(pointer: coarse)').matches)
+      queueMicrotask(() => $('doc-' + doc.active) && $('doc-' + doc.active).focus({ preventScroll: true }));
+  },
+  'doc-add': () => {
+    const doc = ui.qr.docs[0];
+    const j = C.judge(doc.text);
+    if (j.bad.length) {
+      ui.note = { text: 'Não adicionei: ' + j.bad.join(', ') + '.', bad: true };
+      return;
+    }
+    if (store.items.some((o) => C.sameRecord(o, j.rec))) ui.note = { text: 'Esta fatura já estava registada.' };
+    else {
+      const l = Capture.learn(doc, doc.text);
+      append([l ? Object.assign({}, j.rec, { l }) : j.rec]);
+    }
+    dropDoc(doc);
+    ui.qr.errors = [];
+  },
   'bank-example': () => {
     openBank(C.splitText(EXAMPLE_BANK, ';'), 'extrato-exemplo.csv');
   },
@@ -461,8 +496,8 @@ async function readFile(file) {
 async function readInvoices(files) {
   const list = Array.from(files);
   if (!list.length) return;
-  const old = ui.qr && !ui.qr.busy ? ui.qr : { rows: [], next: 1 };
-  const q = { rows: old.rows, errors: [], next: old.next, busy: '' };
+  const old = ui.qr && !ui.qr.busy ? ui.qr : { rows: [], docs: [], next: 1 };
+  const q = { rows: old.rows, docs: old.docs, errors: [], next: old.next, busy: '' };
   ui.qr = q;
   ui.note = null;
   for (const [k, file] of list.entries()) {
@@ -475,12 +510,10 @@ async function readInvoices(files) {
       if (ui.qr !== q) return;
       const text = pages.map((p) => p.text).join(' ');
       const found = pages.flatMap((p) => p.codes.map((c) => ({ page: p, doc: Qr.parse(c) }))).filter((x) => x.doc);
-      if (!found.length)
-        fail(
-          pages.some((p) => p.codes.length)
-            ? 'Tem um código QR, mas não é o de uma fatura portuguesa.'
-            : 'Não encontrei o código QR. Tenta uma fotografia mais próxima e direita.'
-        );
+      if (!found.length) {
+        const wrong = noCode(q, file.name, pages, text);
+        if (wrong) fail(wrong);
+      }
       const docs = new Set(found.map((x) => x.doc.text.n + x.doc.text.t));
       for (const { page, doc } of found) {
         const same = (r) => r.text.n === doc.text.n && r.text.t === doc.text.t;
@@ -495,6 +528,33 @@ async function readInvoices(files) {
   }
   q.busy = '';
   render();
+}
+/* Sem QR de fatura: usa o texto do PDF. Devolve o que correu mal, ou vazio. */
+function noCode(q, file, pages, text) {
+  const pdf = pages.some((p) => p.items);
+  if (!pdf)
+    return pages.some((p) => p.codes.length)
+      ? 'Tem um código QR, mas não é o de uma fatura portuguesa.'
+      : 'Não encontrei o código QR. Tenta uma fotografia mais próxima e direita.';
+  if (text.replace(/[^\p{L}\d]/gu, '').length < 20)
+    return 'É uma digitalização: não tem texto que se possa ler. Escreve-a em «Uma fatura à mão».';
+  if (q.docs.some((d) => d.raw === text)) return 'Esta fatura já está aqui, por completar.';
+  const doc = Capture.read(pages, store.items);
+  const urls = pages.map((p) => URL.createObjectURL(p.image));
+  const active = Capture.KEYS.find((k) => k !== 'v' && !doc.text[k]) || 'c';
+  q.docs.push(Object.assign(doc, { id: q.next++, file, raw: text, urls, active, page: 0 }));
+  turnTo(doc, active);
+  return '';
+}
+/* Mostra a página onde está o campo. */
+function turnTo(doc, k) {
+  doc.active = k;
+  const at = doc.from[k] ? doc.from[k].cand : Capture.choices(doc, k)[0];
+  if (at) doc.page = at.box.page;
+}
+function dropDoc(doc) {
+  releaseDoc(doc);
+  ui.qr.docs = ui.qr.docs.filter((d) => d !== doc);
 }
 /* O nome vem do NIF, se já conheces o fornecedor. O IBAN só da própria fatura: tirá-lo da memória
    escondia precisamente a mudança de conta que a verificação existe para apanhar. */
@@ -564,6 +624,14 @@ document.addEventListener('input', (e) => {
     ui.qr.rows.find((r) => r.id === +id).text[k] = t.value;
     return;
   }
+  if (t.dataset.doc) {
+    const doc = ui.qr.docs[0];
+    doc.text[t.dataset.doc] = t.value;
+    delete doc.from[t.dataset.doc];
+    $('doc-how-' + t.dataset.doc).innerHTML = docHint(doc, t.dataset.doc);
+    $('shot').innerHTML = shotHtml(doc);
+    return;
+  }
   if (t.dataset.form) {
     (t.dataset.form === 'one-' ? ui.one : ui.edit)[t.dataset.k] = t.value;
     return;
@@ -625,6 +693,14 @@ document.addEventListener('change', (e) => {
     ui.at = 0;
   } else return;
   render();
+});
+/* Ao entrar num campo da fatura, mostra na página o que serve para ele. Não redesenha as caixas. */
+document.addEventListener('focusin', (e) => {
+  const k = e.target.dataset && e.target.dataset.doc;
+  if (drawing || !k || ui.qr.docs[0].active === k) return;
+  turnTo(ui.qr.docs[0], k);
+  $('shot').innerHTML = shotHtml(ui.qr.docs[0]);
+  document.querySelectorAll('.doc-field').forEach((x) => x.classList.toggle('on', x.contains(e.target)));
 });
 /* Categoria e data de pagamento gravam ao sair da caixa. Não redesenha: um clique a seguir perdia-se. */
 document.addEventListener('focusout', (e) => {

@@ -188,3 +188,10 @@ test('vencimento e prazo sobrevivem à cópia; valores estranhos não entram', (
   const [b] = C.cleanStore({ v: 1, items: [inv({ v: '<b>', p: 9999 })] }).items;
   assert.ok(!('v' in b) && !('p' in b));
 });
+test('o que se aprendeu do fornecedor sobrevive à cópia; lixo não entra', () => {
+  const l = { c: ['total a pagar', 0.9, 0.5], t: ['', 0.2, 0.1] };
+  const a = inv({ l });
+  assert.deepEqual(C.cleanStore({ v: 1, items: [a] }).items, [a]);
+  const bad = inv({ l: { c: ['x', 'y', 2], z: ['x', 0.1, 0.1], t: 'x' } });
+  assert.ok(!('l' in C.cleanStore({ v: 1, items: [bad] }).items[0]));
+});

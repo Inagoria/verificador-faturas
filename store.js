@@ -147,8 +147,11 @@ function keepLocal(removing) {
 }
 
 /* ---- Palavra-passe ---- */
+/* As imagens das páginas de um PDF por completar ficam só em memória. */
+const releaseDoc = (doc) => doc.urls.forEach((u) => URL.revokeObjectURL(u));
 /* Esquece tudo o que está em memória. */
 function forget() {
+  if (ui.qr) ui.qr.docs.forEach(releaseDoc);
   store = { v: 1, items: [] };
   undo = null;
   vault = oldVault = null;

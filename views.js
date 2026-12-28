@@ -7,7 +7,7 @@ const SECTIONS = [
     'Adicionar',
     [
       ['file', 'Importar ficheiro'],
-      ['qr', 'Ler código QR'],
+      ['qr', 'PDF ou fotografia'],
       ['paste', 'Colar do Excel'],
       ['single', 'Uma fatura à mão']
     ]
@@ -45,7 +45,10 @@ const SECTIONS = [
 ];
 const TITLES = {
   file: ['Importar ficheiro', 'Excel (.xlsx) ou CSV. As colunas são reconhecidas e tu confirmas antes de adicionar.'],
-  qr: ['Ler código QR', 'De faturas portuguesas em PDF ou fotografia. Traz o NIF, o número, a data e o valor.'],
+  qr: [
+    'PDF ou fotografia',
+    'Lê o código QR das faturas portuguesas. Se o PDF não o tiver, procura os dados no texto e tu confirmas.'
+  ],
   paste: ['Colar do Excel', 'Copia as linhas e cola aqui, por qualquer ordem de colunas.'],
   single: ['Uma fatura à mão', 'Para a fatura que chegou agora.'],
   one: ['Verificar, um de cada vez', 'Vê cada fatura ao lado da que levantou o alerta e decide.'],
@@ -529,10 +532,117 @@ function formHtml(values, prefix) {
   );
 }
 
+/* ---- Faturas em PDF sem código QR: campos de um lado, a página do outro ---- */
+const Capture = window.Capture;
+function docHint(doc, k) {
+  const from = doc.from[k];
+  if (from) return '<span class="mut">' + esc(from.how) + '</span>';
+  if (doc.text[k]) return '<span class="mut">escrito por ti</span>';
+  if (k === 'v') return '<span class="mut">não encontrei (opcional)</span>';
+  return (
+    '<span class="amb">▲ ' +
+    (Capture.choices(doc, k).length ? 'Não sei qual é: escolhe na fatura' : 'Não encontrei: escreve aqui') +
+    '</span>'
+  );
+}
+function shotHtml(doc) {
+  const page = doc.pages[doc.page],
+    k = doc.active,
+    from = doc.from[k];
+  const pct = (n, of) => ((n / of) * 100).toFixed(2) + '%';
+  const list = Capture.choices(doc, k);
+  const many = doc.urls.length > 1;
+  return (
+    '<div class="bar between"><span>' +
+    (list.length ? 'Carrega na fatura para escolher: ' : 'Nada para escolher em: ') +
+    '<strong>' +
+    N[k] +
+    '</strong></span>' +
+    (many
+      ? '<span class="bar">' +
+        btn('doc-page', 'Anterior', 'sm', '-1') +
+        '<span>Página ' +
+        (doc.page + 1) +
+        ' de ' +
+        doc.urls.length +
+        '</span>' +
+        btn('doc-page', 'Seguinte', 'sm', '1') +
+        '</span>'
+      : '') +
+    '</div><div class="shot"><img src="' +
+    doc.urls[doc.page] +
+    '" alt="Página ' +
+    (doc.page + 1) +
+    ' da fatura">' +
+    list
+      .map((c, at) =>
+        c.box.page !== doc.page
+          ? ''
+          : '<button type="button" class="spot" data-act="doc-pick" data-arg="' +
+            at +
+            '" aria-pressed="' +
+            !!(from && from.cand === c) +
+            '" aria-label="' +
+            esc(N[k] + ': ' + c.value) +
+            '" title="' +
+            esc(c.value) +
+            '" style="left:' +
+            pct(c.box.x, page.w) +
+            ';top:' +
+            pct(c.box.y - c.box.h * 0.95, page.h) +
+            ';width:' +
+            pct(c.box.w, page.w) +
+            ';height:' +
+            pct(c.box.h * 1.3, page.h) +
+            '"></button>'
+      )
+      .join('') +
+    '</div>'
+  );
+}
+function docHtml(doc, count, busy) {
+  return (
+    '<section class="card doc"><div class="bar between"><h2>' +
+    esc(doc.file) +
+    '</h2><span class="mut">Sem código QR' +
+    (count > 1 ? ' · faltam ' + count : '') +
+    '</span></div><div class="doc-cols"><div class="doc-fields">' +
+    Capture.KEYS.map(
+      (k) =>
+        '<div class="doc-field' +
+        (doc.active === k ? ' on' : '') +
+        '"><label for="doc-' +
+        k +
+        '">' +
+        N[k] +
+        '</label><input id="doc-' +
+        k +
+        '" data-doc="' +
+        k +
+        '" value="' +
+        esc(doc.text[k]) +
+        '" autocomplete="off" aria-describedby="doc-how-' +
+        k +
+        '"><div class="small" id="doc-how-' +
+        k +
+        '">' +
+        docHint(doc, k) +
+        '</div></div>'
+    ).join('') +
+    doc.notes.map((n) => '<div class="amb">▲ ' + esc(n) + '</div>').join('') +
+    '<p class="mut small">Confirma sobretudo o valor e a data. Ao adicionar, fica guardado onde este fornecedor põe cada campo, para a próxima.</p>' +
+    (busy
+      ? ''
+      : '<div class="bar">' + btn('doc-add', 'Adicionar para verificar', 'primary') + btn('doc-remove', 'Tirar') + '</div>') +
+    '</div><div id="shot">' +
+    shotHtml(doc) +
+    '</div></div></section>'
+  );
+}
 function qrView() {
   const q = ui.qr;
   let h =
-    '<div class="drop" id="drop"><label for="qrfile">Escolhe as faturas, ou larga-as aqui</label><span class="mut">PDF, JPG ou PNG, várias de uma vez. São lidas aqui e não são enviadas nem guardadas.</span><input id="qrfile" type="file" multiple accept=".pdf,image/*"><span class="mut">Não tens nenhuma à mão? Descarrega a <a href="exemplo-fatura.pdf" download>fatura de exemplo</a>.</span></div>';
+    '<div class="drop" id="drop"><label for="qrfile">Escolhe as faturas, ou larga-as aqui</label><span class="mut">PDF com ou sem código QR; fotografias só com ele. Várias de uma vez. São lidas aqui e não são enviadas nem guardadas.</span><input id="qrfile" type="file" multiple accept=".pdf,image/*"><span class="mut">Para experimentar: <a href="exemplo-fatura.pdf" download>fatura com QR</a> e <a href="exemplo-sem-qr.pdf" download>fatura sem QR</a>, inventadas.</span></div>';
   if (!q) return h;
   if (q.busy) h += '<div class="note" role="status">' + esc(q.busy) + '</div>';
   if (q.errors.length)
@@ -542,6 +652,7 @@ function qrView() {
         .map((e) => '<div class="line"><strong>' + esc(e.file) + '</strong><span class="red">■ ' + esc(e.text) + '</span></div>')
         .join('') +
       '</section>';
+  if (q.docs.length) h += docHtml(q.docs[0], q.docs.length, q.busy);
   if (!q.rows.length) return h;
   const input = (r, k, label, list) =>
     '<input id="qr-' +

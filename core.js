@@ -361,6 +361,16 @@
   }
 
   /* Só aceita o que tem a forma certa: serve para o que vem do browser ou de uma cópia. */
+  /* Onde o fornecedor põe cada campo na fatura (capture.js): [etiqueta, x, y], nunca valores. */
+  function cleanLayout(l) {
+    const out = {};
+    const part = (n) => typeof n === 'number' && n >= 0 && n <= 1.1;
+    for (const k of FIELDS.concat('v')) {
+      const r = l && typeof l === 'object' && Object.prototype.hasOwnProperty.call(l, k) ? l[k] : null;
+      if (Array.isArray(r) && typeof r[0] === 'string' && part(r[1]) && part(r[2])) out[k] = [r[0].slice(0, 40), r[1], r[2]];
+    }
+    return Object.keys(out).length ? out : null;
+  }
   function cleanStore(data) {
     if (!data || data.v !== 1 || !Array.isArray(data.items)) return null;
     const str = (s) => (typeof s === 'string' ? s : '');
@@ -385,6 +395,8 @@
       if (str(x.g)) items[items.length - 1].g = x.g.slice(0, 60);
       if (parseDate(x.v)) items[items.length - 1].v = x.v;
       if (Number.isInteger(x.p) && x.p >= 0 && x.p <= 365) items[items.length - 1].p = x.p;
+      const l = cleanLayout(x.l);
+      if (l) items[items.length - 1].l = l;
     }
     return { v: 1, items };
   }

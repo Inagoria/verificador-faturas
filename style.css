@@ -577,3 +577,56 @@ details ol {
 .card details {
   margin-top: 12px;
 }
+.doc-cols {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 14px;
+}
+.doc-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.doc-field {
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid transparent;
+}
+.doc-field.on {
+  border-color: var(--acc);
+}
+.doc-field input {
+  width: 100%;
+  margin: 2px 0 4px;
+}
+.shot {
+  position: relative;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+}
+.shot img {
+  display: block;
+  width: 100%;
+}
+.spot {
+  position: absolute;
+  min-height: 0;
+  padding: 0;
+  border: 1.5px dashed var(--acc);
+  border-radius: 2px;
+  background: rgb(36 64 142 / 10%);
+  cursor: pointer;
+}
+.spot:hover,
+.spot:focus-visible {
+  background: rgb(36 64 142 / 28%);
+}
+.spot[aria-pressed='true'] {
+  border: 2px solid var(--acc);
+  background: rgb(36 64 142 / 22%);
+}
+@media (max-width: 1000px) {
+  .doc-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
