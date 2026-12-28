@@ -160,3 +160,31 @@ test('fornecedor novo: avisa até confirmares uma conta', () => {
   assert.ok(!names(inv({ i: IBAN2 }), [ok]).includes('Fornecedor novo'));
   assert.ok(!names(inv({ i: 'PT50000201231234567890155' }), []).includes('Fornecedor novo'));
 });
+test('vencimento: o da fatura manda, senão o prazo do fornecedor', () => {
+  assert.equal(C.dueDate(inv({ d: '2026-12-15', p: 30 })), '2027-01-14');
+  assert.equal(C.dueDate(inv({ d: '2026-12-15', p: 0 })), '2026-12-15');
+  assert.equal(C.dueDate(inv({ d: '2026-12-15', p: 30, v: '2026-12-20' })), '2026-12-20');
+  assert.equal(C.dueDate(inv({ d: '2026-12-15' })), '');
+  assert.equal(C.dueDate(inv({ d: '31/02/2026', p: 30 })), '');
+  const at = (v, o) => C.dueBucket(inv(Object.assign({ v }, o)), '2026-12-28');
+  assert.deepEqual(
+    [at('2026-12-27'), at('2026-12-28'), at('2027-01-04'), at('2027-01-05'), at(''), at('2026-01-01', { c: -500 })],
+    ['late', 'week', 'week', 'later', 'none', 'none']
+  );
+});
+test('coluna do vencimento: só pelo nome, e nunca trocada pela data', () => {
+  const t = C.readTable(C.splitText('Fornecedor;Data de vencimento;Data;Total\nX;31/12/2026;01/12/2026;10,00'));
+  assert.deepEqual([t.map.v, t.map.d], [1, 2]);
+  const only = C.readTable(C.splitText('Fornecedor;Vencimento;Total\nX;31/12/2026;10,00'));
+  assert.deepEqual([only.map.v, only.map.d], [1, -1]);
+  assert.equal(C.judge({ f: 'X', c: '10', v: '31/12/2026' }).rec.v, '2026-12-31');
+  assert.ok(C.judge({ f: 'X', c: '10', v: 'logo' }).warn.some((w) => w.includes('vencimento')));
+  assert.ok(C.judge({ f: 'X', c: '10', d: '2/12/2026', v: '1/12/2026' }).warn.some((w) => w.includes('anterior')));
+  assert.ok(!('v' in C.judge({ f: 'X', c: '10' }).rec));
+});
+test('vencimento e prazo sobrevivem à cópia; valores estranhos não entram', () => {
+  const a = inv({ v: '2026-12-31', p: 30 });
+  assert.deepEqual(C.cleanStore({ v: 1, items: [a] }).items, [a]);
+  const [b] = C.cleanStore({ v: 1, items: [inv({ v: '<b>', p: 9999 })] }).items;
+  assert.ok(!('v' in b) && !('p' in b));
+});

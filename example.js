@@ -7,6 +7,7 @@ const EXAMPLE_FILE =
 const EXAMPLE_BANK =
   'Extrato de conta (inventado)\nPeríodo;01/12/2026 a 20/12/2026\n\nData mov.;Data valor;Descrição;Débito;Crédito;Saldo\n01/12/2026;01/12/2026;TRF LIMPEZAS MODELO A-118;1.230,00;;8.770,00\n03/12/2026;03/12/2026;TRF PAPELARIA EXEMPLO;184,50;;8.585,50\n04/12/2026;04/12/2026;TRF PAPELARIA EXEMPLO;184,50;;8.401,00\n09/12/2026;09/12/2026;RECEBIMENTO CLIENTE;;2.000,00;10.401,00\n11/12/2026;11/12/2026;COMISSAO MANUTENCAO CONTA;5,20;;10.395,80\n14/12/2026;14/12/2026;TRF PAPELARIA EXEMPLO FT 2026/0049;74,30;;10.321,50\n';
 function exampleStore() {
+  const TERMS = { 'Limpezas Modelo': 15, 'Papelaria Exemplo': 30, 'Gráfica Ensaio': 15 };
   const mk = (id, f, n, t, d, c, i, status, g) => ({
     id,
     f,
@@ -18,7 +19,8 @@ function exampleStore() {
     status,
     okAt: status === 'paid' ? id : 0,
     paidOn: status === 'paid' ? d : '',
-    ...(g ? { g } : {})
+    ...(g ? { g } : {}),
+    ...(TERMS[f] ? { p: TERMS[f] } : {})
   });
   const P = 'PT50000201231234567890154',
     L = 'PT50003300000000000000105',

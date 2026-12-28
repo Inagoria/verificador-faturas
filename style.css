@@ -551,3 +551,22 @@ tr:has(+ .sub-row) > * {
 .qr-iban input {
   max-width: 320px;
 }
+.tile[aria-pressed='true'] {
+  border-color: var(--acc);
+  background: var(--accbg);
+}
+.terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 8px 28px;
+  margin-top: 12px;
+}
+.terms label {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+}
+.terms input {
+  width: 110px;
+}

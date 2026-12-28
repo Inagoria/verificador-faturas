@@ -26,6 +26,7 @@ const SECTIONS = [
     'Pronto a pagar',
     [
       ['ready', 'Lista a pagar'],
+      ['due', 'Vencimentos'],
       ['held', 'Retidas'],
       ['paid', 'Registo de pagas']
     ]
@@ -51,6 +52,7 @@ const TITLES = {
   table: ['Verificar em tabela', 'As que têm alertas aparecem primeiro. As restantes podes validar de uma vez.'],
   supplier: ['Verificar por fornecedor', 'Tudo o que há de cada fornecedor, com a conta que já conhecias.'],
   ready: ['Pronto a pagar', 'Só chega aqui o que validaste. Depois de pagares, marca como paga.'],
+  due: ['Vencimentos', 'O que falta pagar, por data limite, incluindo o que ainda está por verificar.'],
   held: ['Retidas', 'Não pagar até esclareceres. Podes voltar a verificá-las.'],
   paid: ['Registo de pagas', 'O que já pagaste. É com isto que as faturas novas são comparadas.'],
   bank: ['Conciliar com o banco', 'Junta os pagamentos do extrato às faturas. Nada muda sem tu confirmares.'],
@@ -75,7 +77,7 @@ const alertText = (x) => {
   return i.length ? (i[0].level === 2 ? '■ ' : '▲ ') + i.map((y) => y.short).join(', ') : '✓ Sem alertas';
 };
 const who = (x) => x.f || 'Sem fornecedor';
-const val = (x, k) => (k === 'c' ? C.euros(x.c) : k === 'd' ? C.showDate(x.d) : k === 'i' ? C.showIban(x.i) : x[k]);
+const val = (x, k) => (k === 'c' ? C.euros(x.c) : k === 'd' || k === 'v' ? C.showDate(x[k]) : k === 'i' ? C.showIban(x.i) : x[k]);
 const cell = (x, k) => (val(x, k) ? esc(val(x, k)) : '<span class="amb">falta</span>');
 
 const words = (s) => C.plain(s).replace(/\s/g, '');
@@ -85,6 +87,7 @@ function hit(x) {
   return (ui.field === 'all' ? F : [ui.field]).some((k) => words(val(x, k)).includes(q) || words(x[k]).includes(q));
 }
 const SORTS = {
+  due: (a, b) => (C.dueDate(a) || '9999').localeCompare(C.dueDate(b) || '9999') || a.id - b.id,
   alert: (a, b) => level(b) - level(a) || a.id - b.id,
   new: (a, b) => b.d.localeCompare(a.d),
   old: (a, b) => a.d.localeCompare(b.d),
@@ -111,6 +114,24 @@ const options = (list, value) =>
     .map(([v, l]) => '<option value="' + v + '"' + (String(v) === String(value) ? ' selected' : '') + '>' + esc(l) + '</option>')
     .join('');
 const empty = (text) => '<div class="card mut">' + text + '</div>';
+
+/* Retidas ficam de fora: não se pagam enquanto não se esclarecerem. */
+const unpaid = () => store.items.filter((x) => x.status === 'new' || x.status === 'ready');
+function dueText(x) {
+  const day = C.dueDate(x);
+  if (!day) return '<span class="mut">sem vencimento</span>';
+  const n = C.daysTo(day, today());
+  const dist = Math.abs(n) === 1 ? '1 dia' : Math.abs(n) + ' dias';
+  const cls = { late: 'red', week: 'amb', later: 'mut', none: 'mut' }[C.dueBucket(x, today())];
+  return (
+    C.showDate(day) +
+    '<br><span class="small ' +
+    cls +
+    '">' +
+    (n < 0 ? (cls === 'red' ? '■ ' : '') + 'há ' + dist : n === 0 ? '▲ hoje' : (cls === 'amb' ? '▲ ' : '') + 'daqui a ' + dist) +
+    '</span>'
+  );
+}
 
 function side() {
   const pending = by('new'),
@@ -184,7 +205,14 @@ function side() {
   h +=
     '<div class="topay"><span class="mut">A pagar</span><strong>' +
     C.euros(ready.reduce((s, x) => s + (x.c || 0), 0)) +
-    '</strong></div></div>';
+    '</strong></div>';
+  const late = unpaid().filter((x) => C.dueBucket(x, today()) === 'late');
+  if (late.length)
+    h +=
+      '<button type="button" class="plain red" data-act="go" data-arg="pay:due">■ Em atraso: ' +
+      many(late.length, 'fatura', 'faturas') +
+      '</button>';
+  h += '</div>';
   const file = window.DataFile.state;
   if (file.status !== 'off')
     h +=
@@ -297,6 +325,7 @@ function toolbar() {
         options(
           [
             ['alert', 'Alertas primeiro'],
+            ['due', 'Vencimento'],
             ['new', 'Data, mais recente'],
             ['old', 'Data, mais antiga'],
             ['high', 'Valor, maior'],
@@ -336,7 +365,7 @@ function parsed() {
   const have = by('new').concat(by('ready'), by('held'), by('paid'));
   const rows = table.rows.map((r) => {
     const text = {};
-    F.forEach((k) => {
+    F.concat('v').forEach((k) => {
       text[k] = map[k] >= 0 ? r.cells[map[k]] || '' : '';
     });
     const j = C.judge(text);
@@ -420,34 +449,38 @@ function previewHtml(p) {
     '</span></div>';
   h +=
     '<div class="tablebox"><table class="wide"><thead><tr>' +
-    F.map(
-      (k) =>
-        '<th><label for="map-' +
-        k +
-        '">' +
-        N[k] +
-        '</label><select id="map-' +
-        k +
-        '" data-map="' +
-        k +
-        '">' +
-        options(columns, p.map[k]) +
-        '</select></th>'
-    ).join('') +
+    F.concat('v')
+      .map(
+        (k) =>
+          '<th><label for="map-' +
+          k +
+          '">' +
+          N[k] +
+          '</label><select id="map-' +
+          k +
+          '" data-map="' +
+          k +
+          '">' +
+          options(columns, p.map[k] === undefined ? -1 : p.map[k]) +
+          '</select></th>'
+      )
+      .join('') +
     '</tr></thead><tbody>';
   h += p.rows
     .slice(0, 50)
     .map(
       (r) =>
         '<tr>' +
-        F.map(
-          (k) =>
-            '<td' +
-            (k === 'n' || k === 'd' || k === 'c' ? ' class="nw"' : '') +
-            '>' +
-            (r.text[k] ? esc(r.text[k]) : '<span class="amb">falta</span>') +
-            '</td>'
-        ).join('') +
+        F.concat('v')
+          .map(
+            (k) =>
+              '<td' +
+              (k === 'n' || k === 'd' || k === 'v' || k === 'c' ? ' class="nw"' : '') +
+              '>' +
+              (r.text[k] ? esc(r.text[k]) : k === 'v' ? '<span class="mut">—</span>' : '<span class="amb">falta</span>') +
+              '</td>'
+          )
+          .join('') +
         '</tr>'
     )
     .join('');
@@ -466,26 +499,29 @@ function previewHtml(p) {
 function formHtml(values, prefix) {
   return (
     '<div class="form">' +
-    F.map(
-      (k) =>
-        '<div><label for="' +
-        prefix +
-        k +
-        '">' +
-        N[k] +
-        '</label><input id="' +
-        prefix +
-        k +
-        '" data-form="' +
-        prefix +
-        '" data-k="' +
-        k +
-        '" value="' +
-        esc(values[k] || '') +
-        '"' +
-        (k === 'd' ? ' placeholder="dd/mm/aaaa"' : '') +
-        ' autocomplete="off"></div>'
-    ).join('') +
+    F.concat('v')
+      .map(
+        (k) =>
+          '<div><label for="' +
+          prefix +
+          k +
+          '">' +
+          N[k] +
+          (k === 'v' ? ' (opcional)' : '') +
+          '</label><input id="' +
+          prefix +
+          k +
+          '" data-form="' +
+          prefix +
+          '" data-k="' +
+          k +
+          '" value="' +
+          esc(values[k] || '') +
+          '"' +
+          (k === 'd' || k === 'v' ? ' placeholder="dd/mm/aaaa"' : '') +
+          ' autocomplete="off"></div>'
+      )
+      .join('') +
     '</div>'
   );
 }
@@ -745,6 +781,8 @@ function listView() {
 
 /* ---- Pagar ---- */
 function payView() {
+  if (ui.sub === 'due') return dueView();
+  const ready = ui.sub === 'ready';
   const base = by(ui.sub);
   const list = filtered(base);
   const none = {
@@ -757,7 +795,9 @@ function payView() {
   if (!list.length) return h + empty('Nada corresponde à pesquisa.');
   const extra = { ready: 'IBAN', held: 'Porquê', paid: 'Paga em' }[ui.sub];
   h +=
-    '<div class="tablebox"><table class="wide"><thead><tr><th>Fornecedor</th><th>Fatura</th><th>Valor</th><th>' +
+    '<div class="tablebox"><table class="wide"><thead><tr><th>Fornecedor</th><th>Fatura</th><th>Valor</th>' +
+    (ready ? '<th>Vence</th>' : '') +
+    '<th>' +
     extra +
     '</th><th>Ação</th></tr></thead><tbody>';
   h += list
@@ -769,7 +809,9 @@ function payView() {
         cell(x, 't') +
         '</td><td class="nw">' +
         cell(x, 'c') +
-        '</td><td>' +
+        '</td>' +
+        (ready ? '<td class="nw">' + dueText(x) + '</td>' : '') +
+        '<td>' +
         (ui.sub === 'ready'
           ? cell(x, 'i')
           : ui.sub === 'held'
@@ -816,6 +858,87 @@ const copyBox = () =>
   ui.copyText
     ? '<textarea id="copybox" rows="6" readonly aria-label="Texto para copiar">' + esc(ui.copyText) + '</textarea>'
     : '';
+
+/* ---- Vencimentos ---- */
+function dueView() {
+  const all = unpaid();
+  if (!store.items.length) return empty('Ainda não há faturas.');
+  const names = { late: 'Em atraso', week: 'Próximos 7 dias', later: 'Mais tarde', none: 'Sem vencimento' };
+  const groups = { late: [], week: [], later: [], none: [] };
+  all.forEach((x) => groups[C.dueBucket(x, today())].push(x));
+  let h =
+    '<div class="tiles">' +
+    Object.keys(names)
+      .map(
+        (k) =>
+          '<button type="button" class="tile" data-act="due" data-arg="' +
+          k +
+          '" aria-pressed="' +
+          (ui.due === k) +
+          '"' +
+          (groups[k].length ? '' : ' disabled') +
+          '><span' +
+          (k === 'late' && groups[k].length ? ' class="red">■ ' : '>') +
+          names[k] +
+          '</span><b>' +
+          C.euros(Costs.total(groups[k])) +
+          '</b><span class="mut small">' +
+          many(groups[k].length, 'fatura', 'faturas') +
+          '</span></button>'
+      )
+      .join('') +
+    '</div>';
+  const list = (groups[ui.due] || all).slice().sort(SORTS.due);
+  h += list.length
+    ? '<div class="tablebox"><table class="wide"><thead><tr><th>Vence</th><th>Fornecedor</th><th>Fatura</th><th class="num">Valor</th><th>Estado</th><th>Ação</th></tr></thead><tbody>' +
+      list
+        .map(
+          (x) =>
+            '<tr><td class="nw">' +
+            dueText(x) +
+            '</td><th scope="row">' +
+            esc(who(x)) +
+            '</th><td>' +
+            cell(x, 't') +
+            '</td><td class="num">' +
+            cell(x, 'c') +
+            '</td><td>' +
+            Costs.STATUS[x.status] +
+            (x.status === 'new' && level(x) ? '<br><span class="small ' + tone(x) + '">' + esc(alertText(x)) + '</span>' : '') +
+            '</td><td>' +
+            (x.status === 'new' ? btn('see', 'Verificar', 'sm', x.id) : btn('pay', 'Marcar como paga hoje', 'sm', x.id)) +
+            '</td></tr>'
+        )
+        .join('') +
+      '</tbody></table></div>'
+    : empty('Não há nada por pagar.');
+  const held = by('held').length;
+  if (held) h += '<p class="mut">' + many(held, 'fatura retida não entra', 'faturas retidas não entram') + ' nestas contas.</p>';
+  h +=
+    '<section class="card"><h2>Prazo de cada fornecedor</h2><p class="mut">Em dias, a contar da data da fatura. Se a fatura trouxer a sua própria data de vencimento, é essa que vale.</p><div class="terms">' +
+    Costs.groups(store.items, 'supplier')
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt'))
+      .map((g) => {
+        const id = g.items[0].id;
+        const x = g.items.find((o) => o.p !== undefined);
+        return (
+          '<label for="term-' +
+          id +
+          '"><span>' +
+          esc(g.name) +
+          '</span><input id="term-' +
+          id +
+          '" data-term="' +
+          id +
+          '" inputmode="numeric" value="' +
+          (x ? x.p : '') +
+          '" placeholder="sem prazo" autocomplete="off"></label>'
+        );
+      })
+      .join('') +
+    '</div></section>';
+  return h;
+}
 
 /* ---- Conciliação com o banco ---- */
 const Bank = window.Bank;
@@ -1347,7 +1470,7 @@ function render() {
   const active = document.activeElement;
   const keep = active && active.id ? { id: active.id, a: active.selectionStart, b: active.selectionEnd } : null;
   /* Uma categoria ou data a meio não se perde com um redesenho (por exemplo, o ficheiro acabou de gravar). */
-  if (keep && (active.dataset.cat || active.dataset.paid)) keep.value = active.value;
+  if (keep && (active.dataset.cat || active.dataset.paid || active.dataset.term)) keep.value = active.value;
   side();
   let h = '<div><h1>' + TITLES[ui.sub][0] + '</h1><p class="mut">' + TITLES[ui.sub][1] + '</p></div>';
   if (storageProblem) h += '<div class="note bad" role="alert">' + esc(storageProblem) + '</div>';

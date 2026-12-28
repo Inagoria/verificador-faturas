@@ -8,7 +8,8 @@ function go(step, sub) {
     sub,
     q: '',
     field: 'all',
-    sort: 'alert',
+    sort: sub === 'ready' ? 'due' : 'alert',
+    due: '',
     only: 'all',
     at: 0,
     map: {},
@@ -138,6 +139,9 @@ const ACTIONS = {
       day
     );
   },
+  due: (bucket) => {
+    ui.due = ui.due === bucket ? '' : bucket;
+  },
   unit: (unit) => {
     const at = costPeriod();
     /* Do mês passa-se à semana mais recente dele com faturas; da semana, ao mês em que começa. */
@@ -219,7 +223,7 @@ const ACTIONS = {
     const x = item(+id);
     ui.editing = x.id;
     ui.edit = {};
-    F.forEach((k) => {
+    F.concat('v').forEach((k) => {
       ui.edit[k] = val(x, k) || '';
     });
   },
@@ -234,7 +238,7 @@ const ACTIONS = {
     }
     ui.editing = null;
     change(
-      store.items.map((x) => (x.id === +id ? Object.assign({}, x, j.rec) : x)),
+      store.items.map((x) => (x.id === +id ? Object.assign({}, x, { v: undefined }, j.rec) : x)),
       'Correção guardada.'
     );
   },
@@ -612,6 +616,15 @@ document.addEventListener('focusout', (e) => {
     const x = item(+t.dataset.cat);
     if (x) t.value = x.g || '';
     if ($('cats')) $('cats').innerHTML = categoryOptions();
+  } else if (t.dataset.term) {
+    const x = item(+t.dataset.term);
+    const before = x && x.p;
+    if (!setTerm(+t.dataset.term, t.value)) {
+      t.value = before === undefined ? '' : before;
+      ui.note = { text: 'O prazo é um número de dias, de 0 a 365. Não mudei nada.', bad: true };
+    } else if (item(+t.dataset.term).p === before) return;
+    /* As datas da tabela mudam com o prazo; a pausa deixa acabar um clique que venha a seguir. */
+    setTimeout(render, 300);
   } else if (t.dataset.paid) {
     const x = item(+t.dataset.paid);
     if (!x || t.value === x.paidOn) return;
@@ -625,7 +638,7 @@ document.addEventListener('focusout', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
-  if (e.target.dataset.cat || e.target.dataset.paid) {
+  if (e.target.dataset.cat || e.target.dataset.paid || e.target.dataset.term) {
     e.target.blur();
     return;
   }

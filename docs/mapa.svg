@@ -47,7 +47,7 @@
 <rect x="50" y="814" width="5" height="30" fill="#26408f"/>
 <text x="72" y="837" font-size="20" fill="#1a2130" font-weight="600" text-anchor="start">4. Tu decides</text>
 <circle cx="76" cy="864" r="3" fill="#5b6475"/>
-<text x="90" y="870" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Pronta a pagar</text>
+<text x="90" y="870" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Pronta a pagar, por data de vencimento</text>
 <circle cx="76" cy="893" r="3" fill="#5b6475"/>
 <text x="90" y="899" font-size="17" fill="#1a2130" font-weight="400" text-anchor="start">Retida (não pagar ainda)</text>
 <circle cx="76" cy="922" r="3" fill="#5b6475"/>

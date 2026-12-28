@@ -30,6 +30,7 @@ let ui = {
   period: '',
   drill: '',
   payDate: '',
+  due: '',
   bank: null,
   qr: null,
   q: '',
@@ -296,13 +297,39 @@ const CATEGORIES = [
 ];
 const categories = () =>
   [...new Set(CATEGORIES.concat(store.items.map((x) => x.g || '')))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
+/* Categoria e prazo passam do fornecedor para as faturas novas dele. */
 function inherit(records) {
-  const known = [];
-  for (const x of store.items) if (x.g && !known.some((o) => C.sameSupplier(o, x))) known.push(x);
+  const having = (k) => {
+    const known = [];
+    for (const x of store.items) if (x[k] !== undefined && !known.some((o) => C.sameSupplier(o, x))) known.push(x);
+    return known;
+  };
+  const known = { g: having('g'), p: having('p') };
   return records.map((r) => {
-    const o = known.find((y) => C.sameSupplier(y, r));
-    return o ? Object.assign({}, r, { g: o.g }) : r;
+    const next = Object.assign({}, r);
+    for (const k of ['g', 'p']) {
+      const o = known[k].find((y) => C.sameSupplier(y, r));
+      if (o) next[k] = o[k];
+    }
+    return next;
   });
+}
+/* Prazo de pagamento em dias; vazio tira-o. Devolve falso se não for um número de 0 a 365. */
+function setTerm(id, text) {
+  const x = item(id);
+  const t = text.trim();
+  const p = t === '' ? undefined : Number(t);
+  if (!x || (p !== undefined && !(Number.isInteger(p) && p >= 0 && p <= 365))) return false;
+  if (p !== x.p)
+    change(
+      store.items.map((o) => {
+        if (o !== x && !C.sameSupplier(o, x)) return o;
+        const next = Object.assign({}, o, { p });
+        if (p === undefined) delete next.p;
+        return next;
+      })
+    );
+  return true;
 }
 function setCategory(id, text) {
   const x = item(id);

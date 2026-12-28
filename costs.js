@@ -91,7 +91,8 @@
     ['Data usada', 'date', 13],
     ['Origem da data', 'text', 18],
     ['Mês', 'date', 12],
-    ['Semana', 'date', 12]
+    ['Semana', 'date', 12],
+    ['Vencimento', 'date', 13]
   ];
   const rows = (items) =>
     items.map((x) => {
@@ -109,7 +110,8 @@
         w,
         origin,
         period(w, 'month'),
-        period(w, 'week')
+        period(w, 'week'),
+        C.dueDate(x)
       ];
     });
 

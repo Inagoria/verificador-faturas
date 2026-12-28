@@ -10,7 +10,7 @@ Ferramenta gratuita, para uma pessoa, que ajuda a verificar faturas de fornecedo
 
 1. **Adicionar:** ficheiro Excel (.xlsx) ou CSV, código QR de faturas portuguesas (PDF ou fotografia), linhas coladas do Excel, ou uma fatura à mão. As colunas são reconhecidas em qualquer ordem e um relatório diz o que entrou e o que ficou de fora.
 2. **Verificar:** uma a uma, em tabela ou por fornecedor, com pesquisa e ordenação.
-3. **Pagar:** lista a pagar, faturas retidas e registo do que já foi pago.
+3. **Pagar:** lista a pagar, vencimentos (em atraso, próximos 7 dias), faturas retidas e registo do que já foi pago. O vencimento vem da fatura ou do prazo que deres ao fornecedor.
 4. **Conciliar com o banco:** importas o extrato (Excel ou CSV) e cada pagamento é comparado com as faturas. Confirmas e ficam pagas com a data do banco.
 5. **Custos:** o que foi pago e o que falta pagar, por mês ou semana, por fornecedor e por categoria. Exporta para Excel ou Power BI.
 

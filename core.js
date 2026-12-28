@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const FIELDS = ['f', 'n', 't', 'd', 'c', 'i'];
-  const NAMES = { f: 'Fornecedor', n: 'NIF', t: 'Fatura', d: 'Data', c: 'Valor', i: 'IBAN' };
+  const NAMES = { f: 'Fornecedor', n: 'NIF', t: 'Fatura', d: 'Data', c: 'Valor', i: 'IBAN', v: 'Vencimento' };
   const STATUS = ['new', 'ready', 'held', 'paid'];
 
   const plain = (s) =>
@@ -134,7 +134,16 @@
     ],
     d: ['data', 'date', 'datafatura', 'datadafatura', 'datadocumento', 'invoicedate', 'dataemissao'],
     c: ['valor', 'total', 'amount', 'montante', 'valortotal', 'totalcomiva', 'valorapagar'],
-    i: ['iban', 'conta', 'contabancaria']
+    i: ['iban', 'conta', 'contabancaria'],
+    v: [
+      'vencimento',
+      'datavencimento',
+      'datadevencimento',
+      'datalimite',
+      'datalimitepagamento',
+      'datalimitedepagamento',
+      'duedate'
+    ]
   };
   const TESTS = [
     ['i', (c) => /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/i.test(c.replace(/\s/g, ''))],
@@ -168,6 +177,9 @@
             }
           }
         });
+        /* Opcional: só pelo nome, para nunca ser confundida com a data da fatura. */
+        const due = names.findIndex((x) => HEADERS.v.includes(x));
+        if (due >= 0) map.v = due;
         rows = rows.slice(1);
       }
     }
@@ -213,7 +225,15 @@
     else if (!nifOk(v.n)) warn.push('o NIF "' + v.n + '" não é válido');
     if (!v.i) warn.push('sem IBAN');
     else if (!ibanOk(v.i)) warn.push('o IBAN "' + v.i + '" não passa o dígito de controlo');
-    return { rec: { f: v.f, n: squash(v.n), t: v.t, d: parseDate(v.d) || v.d, c, i: squash(v.i) }, bad, warn };
+    const rec = { f: v.f, n: squash(v.n), t: v.t, d: parseDate(v.d) || v.d, c, i: squash(v.i) };
+    const due = String(text.v || '').trim();
+    if (due) {
+      const day = parseDate(due);
+      if (day) rec.v = day;
+      else warn.push('não percebi o vencimento "' + due + '"');
+      if (day && parseDate(v.d) && day < rec.d) warn.push('o vencimento é anterior à data da fatura');
+    }
+    return { rec, bad, warn };
   }
 
   const nifKey = (x) => {
@@ -363,8 +383,25 @@
       });
       /* Categoria: só existe quando foi dada, para os dados antigos ficarem iguais. */
       if (str(x.g)) items[items.length - 1].g = x.g.slice(0, 60);
+      if (parseDate(x.v)) items[items.length - 1].v = x.v;
+      if (Number.isInteger(x.p) && x.p >= 0 && x.p <= 365) items[items.length - 1].p = x.p;
     }
     return { v: 1, items };
+  }
+
+  /* Quando se tem de pagar: a data da própria fatura (v) ou, sem ela, o prazo do fornecedor em dias (p). */
+  function dueDate(x) {
+    if (parseDate(x.v)) return x.v;
+    if (!Number.isInteger(x.p) || !parseDate(x.d)) return '';
+    return new Date(Date.parse(x.d) + x.p * DAY).toISOString().slice(0, 10);
+  }
+  const daysTo = (day, today) => Math.round((Date.parse(day) - Date.parse(today)) / DAY);
+  /* late: já passou; week: hoje e os 7 dias seguintes. Uma nota de crédito não se atrasa. */
+  function dueBucket(x, today) {
+    const day = dueDate(x);
+    if (!day || x.c < 0) return 'none';
+    const n = daysTo(day, today);
+    return n < 0 ? 'late' : n <= 7 ? 'week' : 'later';
   }
 
   /* Lembrar a cópia de segurança? since: primeira alteração sem cópia; at: última cópia; later: adiado até. */
@@ -378,6 +415,9 @@
   const Core = {
     DAY,
     copyDue,
+    dueDate,
+    dueBucket,
+    daysTo,
     FIELDS,
     NAMES,
     plain,
