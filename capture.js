@@ -73,7 +73,7 @@
     /(?<![\d.\/\-])\d{4}[\/.\-]\d{1,2}[\/.\-]\d{1,2}(?![\d\/\-])/g,
     /(?<![\d.\/\-])\d{1,2}[\/.\-]\d{1,2}[\/.\-](?:\d{4}|\d{2})(?![\d\/\-])/g,
     /(?<!\d)\d{1,2}(?:st|nd|rd|th|\.|º)?[ \-](?:de )?\p{L}{3,10}\.?,?[ \-](?:de )?\d{4}(?!\d)/giu,
-    /(?<!\p{L})\p{L}{3,10}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4}(?!\d)/giu
+    /(?<!\p{L})\p{L}{3,10}\.? \d{1,2}(?:st|nd|rd|th)? ?,? \d{4}(?!\d)/giu
   ];
   /* Devolve { value: dd/mm/aaaa, unsure } ou null. american: o documento escreve o mês primeiro? */
   function readDate(raw, american) {
@@ -95,7 +95,13 @@
   }
 
   const AMOUNT = /(?<![\d.,\/\-A-Za-z])-?\s?(?:\d{1,3}(?:[ \u00a0\u202f.,']\d{3})+|\d+)[.,]\d{2}(?![\d%\/\-]|[.,]\d|\s?%)/g;
-  const CURRENCY = /€|\bEUR\b|US\$|R\$|\$|£|\b(?:USD|GBP|BRL|CHF|CAD|AUD|SEK|NOK|DKK|PLN)\b/g;
+  /* Sem cêntimos («$600», «51.6 EUR») só conta se tiver a moeda encostada. */
+  const ROUND =
+    /(?<=(?:[€$£₹]|\bEUR|\bRs\.?)\s?)-?\d{1,7}(?:[.,]\d)?(?![\d%]|[.,]\d)|(?<![\d.,\/\-A-Za-z])-?\d{1,7}(?:[.,]\d)?(?=\s?(?:[€$£₹]|EUR\b))/g;
+  const SIGN = 'US\\$|R\\$|[€$£₹]|\\b(?:EUR|USD|GBP|BRL|CHF|CAD|AUD|SEK|NOK|DKK|PLN|INR)\\b|\\bRs\\b\\.?';
+  const CURRENCY = new RegExp(SIGN, 'g'),
+    SIGN_BEFORE = new RegExp('(' + SIGN + ')\\s*-?\\s*$'),
+    SIGN_AFTER = new RegExp('^\\s*(' + SIGN + ')');
   const isEuro = (s) => s === '€' || s === 'EUR';
   /* Comprimento do IBAN por país: sem ele, uma palavra a seguir podia passar por parte da conta. */
   const IBAN = {};
@@ -103,7 +109,7 @@
     .split(' ')
     .forEach((x) => (IBAN[x.slice(0, 2)] = Number(x.slice(2))));
   const VAT =
-    /(?<![A-Z0-9])(?:(?:AT|BE|BG|CY|CZ|DE|DK|EE|EL|ES|FI|FR|HR|HU|IE|IT|LT|LU|LV|MT|NL|PL|RO|SE|SI|SK|GB|XI|EU|CHE)[ \-]?(?=[A-Z0-9.]*\d{5})[A-Z0-9.]{8,13}|(?:PT[ \-]?)?[1-9]\d{2}[ .]?\d{3}[ .]?\d{3})(?![A-Z0-9])/g;
+    /(?<![A-Z0-9])(?:(?:AT|BE|BG|CY|CZ|DE|DK|EE|EL|ES|FI|FR|HR|HU|IE|IT|LT|LU|LV|MT|NL|PL|RO|SE|SI|SK|GB|XI|EU|CHE)[ \-]?[A-Z0-9]{0,2}(?:[ .]?\d){6,12}(?:[A-Z]\d{2}|[A-Z]{1,2})?|(?:PT[ \-]?)?[1-9]\d{2}[ .]?\d{3}[ .]?\d{3})(?![A-Za-z0-9])/g;
   const NUMBER =
     /(?<![\p{L}\d])(?:(?:FT|FS|FR|FA|ND|NC|FAC|INV|VD)\.? )?(?=[A-Z0-9\/._\-]*\d)[A-Z0-9][A-Z0-9\/._\-]*[A-Z0-9](?!\p{L})|(?<![\p{L}\d.,\/])\d(?![\p{L}\d.,\/])/giu;
 
@@ -123,6 +129,13 @@
         : [];
     });
   }
+  const SELLER =
+    'verkaufer|vendeur|vendedor|fornecedor|emitente|emissor|prestador|seller|from|bill from|sold by|vendido por|supplier|vendor|issued by';
+  const SELLER_IN =
+    /^\s*(?:vendido por|vendedor|fornecedor|emitente|sold by|bill(?:ed)? from|from|seller|supplier|vendor|verkäufer|vendeur)\s*:\s*/i;
+  const HOLDER = /(titulaire du compte|titular( da conta)?|account holder|kontoinhaber|beneficiari[oa]|beneficiary)$/;
+  const COMPANY =
+    /(?:\b(?:lda|ltda|unipessoal|sgps|ltd|limited|inc|llc|gmbh|sarl|sas|ag|oy|ab|plc|corp|corporation|company)(?![\p{L}\d])|\bS\.? ?[AL]\.?(?: ?U\.?)?(?=\s*(?:$|[-–•·|,]))|\bb\.? ?v\.?$|\bs\.r\.l)\.?/iu;
   const letters = (s) => (s.match(/\p{L}/gu) || []).length;
 
   function candidates({ lines, pieces }) {
@@ -135,12 +148,12 @@
     const out = { currency: foreign };
     const each = (list, re, make) => list.flatMap((p) => matches(p, re, (s, at) => make(s, at, p)));
     out.d = out.v = DATES.flatMap((re) => each(pieces, re, (s) => readDate(s, english)));
-    out.c = each(pieces, AMOUNT, (s, at, p) => {
+    const amount = (s, at, p) => {
       const c = C.parseAmount(s.replace(/['\u202f]/g, ''));
       if (c === null) return null;
-      const before = (p.s.slice(0, at).match(/(US\$|R\$|[€$£]|[A-Z]{3})\s*$/) || [])[1];
-      const after = (p.s.slice(at + s.length).match(/^\s*(US\$|R\$|[€$£]|[A-Z]{3}\b)/) || [])[1];
-      const sign = [after, before].find((x) => x && x.match(CURRENCY));
+      const before = (p.s.slice(0, at).match(SIGN_BEFORE) || [])[1];
+      const after = (p.s.slice(at + s.length).match(SIGN_AFTER) || [])[1];
+      const sign = after || before;
       const minus = /-\s*(?:[€$£]|EUR)\s*$/.test(p.s.slice(0, at));
       const cents = minus ? -Math.abs(c) : c;
       return {
@@ -148,10 +161,12 @@
         cents,
         currency: sign ? (isEuro(sign) ? '' : sign) : foreign
       };
-    });
+    };
+    out.c = each(pieces, AMOUNT, amount).concat(each(pieces, ROUND, amount));
+    out.signs = signs.length;
     out.n = each(pieces, VAT, (s) => {
       const v = C.squash(s);
-      return C.nifOk(v) ? { value: v.replace(/^PT/, '') } : null;
+      return v.length >= 9 && C.nifOk(v) ? { value: v.replace(/^PT/, ''), coded: /^[A-Z]/.test(v) } : null;
     });
     out.i = lines.flatMap((p) => {
       const found = [];
@@ -169,12 +184,33 @@
       return found;
     });
     const inside = (a, b) => a.page === b.page && Math.abs(a.y - b.y) < 1 && a.x >= b.x - 1 && a.x + a.w <= b.x + b.w + 1;
+    out.n = out.n.filter((n) => !out.i.some((o) => inside(n.box, o.box)));
     out.t = each(pieces, NUMBER, (s) => (s.length > 40 ? null : { value: s })).filter(
       (t) => ![out.d, out.c, out.i].some((list) => list.some((o) => inside(t.box, o.box)))
     );
-    out.f = pieces
-      .filter((p) => letters(p.s) >= 3 && p.s.trim().length <= 70)
-      .map((p) => ({ from: p, start: 0, box: box(p, 0, p.s.length), value: p.s.trim() }));
+    out.f = pieces.flatMap((p) => {
+      /* «Vendido por: X» e «X, Lda - Rua...»: fica só o X. */
+      const lead = (p.s.match(SELLER_IN) || [''])[0].length;
+      const rest = p.s.slice(lead);
+      const legal = rest.match(COMPANY);
+      const name = (
+        legal && legal.index < 60 && letters(rest.slice(0, legal.index)) >= 3
+          ? rest.slice(0, legal.index + legal[0].length)
+          : rest
+      ).trimEnd();
+      if (letters(name) < 3 || name.length > 70) return [];
+      const start = lead + name.length - name.trimStart().length;
+      return [
+        {
+          from: p,
+          start,
+          box: box(p, start, lead + name.length),
+          value: name.trim(),
+          legal: !!legal && name.length < rest.length + 1,
+          sold: lead > 0
+        }
+      ];
+    });
     return out;
   }
 
@@ -182,15 +218,16 @@
   const tidy = (s) =>
     C.plain(s)
       .replace(/[^a-z]+/g, ' ')
+      .replace(/ (mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*$/, '')
       .trim();
   /* O que está escrito antes dele no mesmo pedaço, à esquerda na linha, ou por cima. */
   function labelsOf(cand, pieces) {
     const p = cand.from,
       b = cand.box,
       out = [];
-    const add = (s, how, far) => {
+    const add = (s, how, far, table) => {
       const t = tidy(s);
-      if (t.length >= 2) out.push({ label: t.slice(-60), raw: s.trim().replace(/[:\s]+$/, ''), how, far });
+      if (t.length >= 2) out.push({ label: t.slice(-60), raw: s.trim().replace(/[:\s]+$/, ''), how, far, table });
     };
     add(p.s.slice(0, cand.start), 'in', 0);
     const near = pieces.filter((o) => o !== p && o.page === b.page && letters(o.s) >= 2);
@@ -203,47 +240,56 @@
       .filter((o) => o.y < b.y - 1 && b.y - o.y <= b.h * 3.2 && o.x < b.x + b.w && o.end > b.x)
       .sort((a, z) => z.y - a.y)
       .slice(0, 1)
-      .forEach((o) => add(o.s, 'above', b.y - o.y));
+      .forEach((o) => {
+        const table = pieces.filter((z) => z.page === o.page && Math.abs(z.y - o.y) < 2).length >= 4;
+        /* Numa tabela com várias linhas, o cabeçalho não diz qual delas é. */
+        const more = pieces.some(
+          (z) => z.page === b.page && z.y > b.y + 1 && z.y - b.y < b.h * 4 && z.x < b.x + b.w && z.end > b.x && /\d/.test(z.s)
+        );
+        if (!table || !more) add(o.s, 'above', b.y - o.y, table);
+      });
     return out;
   }
   /* Por ordem: quanto mais acima, mais certo. */
   const LABELS = {
     c: [
-      /total a pagar|valor a pagar|montante a pagar|a pagar$|amount due|total due|balance due|amount payable|total a transferir|importe a pagar|net a payer|zahlbetrag/,
-      /grand total|total (da )?fatura|total (do )?documento|invoice total|total (com|c) iva|total (incl|ttc)|total amount|total geral|total factura|gesamtbetrag|total to pay/,
-      /^(total|valor total|total eur|total euros?|total in eur)$/
+      /total a pagar|valor a pagar|montante a pagar|a pagar$|amount due|total due|balance due|amount payable|total a transferir|importe a pagar|(net|somme|montant|total) a payer|zahlbetrag|due payable|total payable/,
+      /grand total|total (da )?fatura|total (do )?documento|invoice total|total (com|c) iva|total (incl|ttc)|total amount|total geral|total factura|gesamtbetrag|total to pay|total (paid )?with vat|total for this invoice|total facture|gesamt brutto|bruttosumme|total brutto/,
+      /^(total|valor total|total eur|total euros?|total in eur|balance|summe|gesamt)$/
     ],
     v: [
-      /vencimento|data limite|due date|date due|due on|payment due|pagar ate|pagamento ate|pay by|echeance|fallig|vence( em| a)?$/,
+      /vencimento|data limite|due date|date due|due on|payment due|pagar ate|pagamento ate|pay by|remit until|echeance|date limite|limite de paiement|zahlbar bis|fallig|vence( em| a)?$/,
       /^due$|^limite$/
     ],
     d: [
-      /data (de )?emissao|data (da )?(fatura|factura)|invoice date|date of issue|issue date|data (do )?documento|fecha (de )?(emision|factura)|rechnungsdatum|date (de )?(facture|facturation)|billing date/,
-      /emitid[ao]|^(data|date|issued( on)?|fecha|datum)$/,
+      /data (de )?emissao|data (da )?(fatura|factura)|invoice date|date of issue|issue date|data (do )?documento|fecha (de )?(emision|factura)|rechnungsdatum|(rechnung|facture|fatura|factura|invoice)\b.*\b(vom|du|de|of)$|date (de )?(facture|facturation)|billing date/,
+      /emitid[ao]|^(data|date|issued|created|fecha|datum|vom)$|issued( on| at)?$|created( on)?$/,
       /\b(data|date)$/
     ],
     t: [
-      /(fatura|factura) (n|no|nr|num|numero|n o)$|(n|no|nr|num|numero)( o)? (da |de )?(fatura|factura)$|invoice (number|no|nr|id)$|rechnungsnummer|rechnung nr$|numero de facture|facture n$/,
+      /(fatura|factura) (n|no|nr|num|numero|n o)$|(n|no|nr|num|numero)( o)? (da |de )?(fatura|factura)$|invoice (number|no|nr|id)$|rechnungsnummer|rechnungsnr|rechnung nr$|numero de facture|facture n$/,
       /^(fatura|factura|invoice|facture|rechnung)( recibo)?$/,
       /(documento|document|receipt) (n|no|nr|number|numero|n o)$|(n|no|numero)( o)? (do )?documento$/
     ],
-    n: [/\b(nif|nipc|contribuinte|vat|tax id|cif|ust|tva|iva)\b/]
+    n: [/\b(nif|nipc|contribuinte|vat|tax id|cif|ust|ustid|ustidnr|tva|iva)\b/]
   };
   const REJECT = {
-    c: /sub ?total|iliquido|(^| )sem iva|without|excluding|excl|before tax|total (do |de )?(iva|vat|tax|imposto|desconto)|desconto|discount|pago$|paid$/,
-    d: /vencimento|limite|due|periodo|period|pagamento|entrega|delivery|impress|carga|^de$|^a$/,
-    t: /encomenda|order|cliente|customer|account|conta|contribuinte|nif|vat|iva|tel|fax|phone|postal|referencia|entidade|atcud|certificado/
+    c: /sub ?total|iliquido|(^| )sem iva|without|excluding|excl|before tax|total (do |de )?(iva|vat|tax|imposto|desconto)|desconto|discount|pago$|paid$|^net |netto|ohne|( |^)ht$/,
+    d: /vencimento|limite|due|periodo|period|pagamento|entrega|delivery|impress|carga|leistung|liefer|bestellung|order|^de$|^a$/,
+    t: /encomenda|order|cliente|customer|account|conta|contribuinte|nif|vat|iva|tel|fax|phone|postal|referencia|entidade|atcud|certificado|page|pagina|seite|kunden|commande|dossier|bestell/
   };
   function byLabel(k, list, pieces) {
     let best = null;
     for (const cand of list)
       for (const l of labelsOf(cand, pieces)) {
         if (REJECT[k] && REJECT[k].test(l.label)) {
-          if (l.how === 'in') break;
+          /* A etiqueta mais próxima manda: não se salta por cima dela. */
+          if (l.how !== 'above') break;
           continue;
         }
         const rank = LABELS[k].findIndex((re) => re.test(l.label));
-        if (rank < 0) continue;
+        /* «Total» por cima de uma só linha de artigos é o total da linha, talvez sem IVA. */
+        if (rank < 0 || (k === 'c' && l.table && rank === 2)) continue;
         const cost = rank * 10 + { in: 0, left: 1, above: 3 }[l.how];
         const better =
           !best ||
@@ -256,12 +302,10 @@
   }
 
   /* ---- Fornecedor ---- */
-  const COMPANY =
-    /(?:\b(?:lda|ltda|unipessoal|sgps|ltd|limited|inc|llc|gmbh|sarl|sas|ag|oy|ab|plc|corp|corporation|company)\b|\bs\.? ?[al]\.?(?: ?u\.?)?$|\bb\.? ?v\.?$|\bs\.r\.l)\.?/i;
   const CLIENT =
-    /^(bill(ed)? to|invoice to|sold to|ship to|customer|client|cliente|exmos?|faturar a|faturado a|dados do cliente|destinatario)\b/;
+    /^(bill(ed)? to|invoice to|sold to|ship to|billing address|shipping address|kaufer|acheteur|destinataire|kunde|comprador|adquirente|guest|customer|client|cliente|exmos?|faturar a|faturado a|dados do cliente|destinatario)\b/;
   const HEADING =
-    /fatura|factura|invoice|receipt|recibo|original|duplicado|pagina|page|total|data|date|payment|description|descricao/;
+    /fatura|factura|invoice|receipt|recibo|original|duplicado|pagina|page|total|data|date|payment|description|descricao|rechnung|facture|adresse|address|account|sold by|^from$/;
   /* O que está por baixo de «Cliente» ou «Bill to» é meu, não do fornecedor. */
   function isClient(b, pieces) {
     return pieces.some(
@@ -285,12 +329,26 @@
       const cand = cands.f.find((c) => (' ' + tidy(c.value) + ' ').includes(' ' + tidy(named.f) + ' ') && !mine(c));
       if (cand) return { cand, item: named };
     }
-    const names = cands.f.filter((c) => c.box.page === 0 && !mine(c) && !CLIENT.test(tidy(c.value)));
-    const company = names.find((c) => COMPANY.test(c.value.trim()));
+    const names = cands.f.filter((c) => c.box.page === 0 && !/:$/.test(c.value) && !mine(c) && !CLIENT.test(tidy(c.value)));
+    /* Primeiro o que a fatura diz ser o vendedor; depois uma firma, de preferência a que aparece mais vezes. */
+    const seller =
+      names.find((c) => c.sold) ||
+      names.find((c) => labelsOf(c, pieces).some((l) => new RegExp('^(' + SELLER + ')$').test(l.label)));
+    const times = (c) => text.split(' ' + tidy(c.value) + ' ').length;
+    const company = names.filter((c) => c.legal).sort((a, b) => times(b) - times(a))[0];
+    const holder = names.find((c) => labelsOf(c, pieces).some((l) => HOLDER.test(l.label)));
+    const inText = pieces
+      .map((p) => p.s.match(/(?:titulaire du compte|account holder|kontoinhaber|titular da conta)\s*:\s*(.{3,60})$/i))
+      .find(Boolean);
     const big = names
       .filter((c) => !HEADING.test(tidy(c.value)) && letters(c.value) > c.value.length / 2 && !/[:@]/.test(c.value))
       .sort((a, b) => b.box.h - a.box.h || a.box.y - b.box.y)[0];
-    return { cand: company || big || null, item: null, guess: true };
+    if (!seller && !company && !holder && inText) {
+      const p = pieces.find((x) => x.s === inText.input);
+      const start = p.s.length - inText[1].length;
+      return { cand: { from: p, start, box: box(p, start, p.s.length), value: inText[1].trim() }, item: null };
+    }
+    return { cand: seller || company || holder || big || null, item: null, weak: !(seller || company || holder) };
   }
 
   /* ---- Aprender ---- */
@@ -347,7 +405,7 @@
       set('f', who.cand, 'fornecedor já conhecido');
       doc.text.f = who.item.f;
       if (!who.cand.from.s.includes(who.item.f) && cands.n.includes(who.cand)) doc.from.f.how = 'conhecido pelo NIF';
-    } else if (who.cand) set('f', who.cand, 'parece o nome: confirma');
+    } else if (who.cand) set('f', who.cand, who.weak ? 'é só um palpite: confirma' : 'parece o nome: confirma');
 
     const taught = who.item && known.filter((x) => x.l && C.sameSupplier(x, who.item)).pop();
     const rules = (taught && taught.l) || {};
@@ -363,6 +421,9 @@
       const hit = byLabel(k, usable[k], pieces);
       if (hit) set(k, hit.cand, hit.how);
     }
+    if (doc.from.c && !cands.signs) doc.notes.push('Não vi a moeda: confirma que é em euros');
+    const PAID = /^(paid|pago|paga|liquidad[oa]|acquittee?|bezahlt)$/;
+    if (pieces.some((p) => PAID.test(tidy(p.s)))) doc.notes.push('A fatura diz que já foi paga');
     /* «Amount due: 0,00» num recibo: a fatura já foi paga e o valor é o total. */
     if (doc.from.c && doc.from.c.cand.cents === 0) {
       const hit = byLabel(
@@ -389,9 +450,13 @@
       else {
         const list = cands.n.filter((c) => !isClient(c.box, pieces));
         const tagged = list.filter((c) => labelsOf(c, pieces).some((l) => LABELS.n[0].test(l.label)));
-        const values = [...new Set((tagged.length ? tagged : list).map((c) => c.value))];
+        const values = [...new Set((tagged.length ? tagged : list.filter((c) => c.coded)).map((c) => c.value))];
         if (values.length === 1)
-          set('n', (tagged.length ? tagged : list)[0], tagged.length ? 'NIF na fatura' : 'parece um NIF: confirma');
+          set(
+            'n',
+            (tagged.length ? tagged : list).find((c) => c.value === values[0]),
+            tagged.length ? 'NIF na fatura' : 'parece um NIF: confirma'
+          );
         else if (values.length > 1) doc.notes.push('Há mais do que um NIF: escolhe o do fornecedor, não o teu');
       }
     }

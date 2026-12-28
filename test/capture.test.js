@@ -145,3 +145,96 @@ test('percentagens, telefones e datas não passam por valores', () => {
     ['5,00']
   );
 });
+
+/* Casos encontrados em faturas públicas de vários países, refeitos com dados inventados. */
+test('«Total» no cabeçalho de uma tabela não é o total da fatura', () => {
+  const head = ['Qtd', 'Artigo', 'Preço', 'Total'].map((s, k) => [s, 40 + k * 130, 300]);
+  const line = (y, ...v) => v.map((s, k) => [s, 40 + k * 130, y]);
+  const rows = [['Fornecedor Exemplo Lda', 40, 50], ...head, ...line(315, '1', 'Horas', '160,00 €', '160,00 €')];
+  assert.equal(read(rows).text.c, '', 'uma só linha também não');
+  rows.push(...line(330, '4', 'Balões', '79,00 €', '316,00 €'));
+  assert.equal(read(rows).text.c, '');
+  assert.equal(read([...rows, ['Due payable: 571.04 €', 40, 400]]).text.c, '571,04');
+});
+test('cabeçalho com uma só linha de valores por baixo', () => {
+  const cols = (y, ...v) => v.map((s, k) => [s, 40 + k * 130, y]);
+  const doc = read([
+    ['Oficina Imaginária, Lda', 40, 50],
+    ...cols(100, 'Fatura n.º', 'Data', 'Vencimento', 'Total a pagar'),
+    ...cols(114, 'FT 7/31', '01/12/2026', '31/12/2026', '88,00 €')
+  ]);
+  assert.deepEqual(pick(doc, 'tdvc'), ['FT 7/31', '01/12/2026', '31/12/2026', '88,00']);
+});
+test('o vendedor, e não o cliente nem a morada toda', () => {
+  const f = (...rows) => read(rows).text.f;
+  assert.equal(f(['Sold By : Loja Inventada Pvt. Ltd.,', 40, 50]), 'Loja Inventada Pvt. Ltd.');
+  assert.equal(
+    f(['Alojamento Fictício AG - Rua 1 - D-63571 Cidade', 40, 50, 6], ['Cliente Qualquer', 40, 90, 14]),
+    'Alojamento Fictício AG'
+  );
+  assert.equal(f(['Senhor Cliente', 300, 50, 12], ['Banco X – Titulaire du compte : IMPRENSA', 40, 500]), 'IMPRENSA');
+  assert.equal(f(['From', 40, 50], ['nInventado', 40, 65], ['Client', 300, 50], ['Outro Lda', 300, 65]), 'nInventado');
+});
+test('datas e números no meio de uma frase', () => {
+  const doc = read([
+    ['Facture n°562044387 du 02 Juillet 2026', 40, 50, 14],
+    ['Date limite de paiement le 05 Juillet 2026', 40, 80],
+    ['Somme à payer', 40, 200],
+    ['29.99 € TTC', 400, 200],
+    ['N° de TVA intra communautaire: FR 604 219 388 61', 40, 500]
+  ]);
+  assert.deepEqual(pick(doc, 'tdvcn'), ['562044387', '02/07/2026', '05/07/2026', '29,99', 'FR60421938861']);
+  assert.equal(
+    read([
+      ['Rechnung', 40, 50, 14],
+      ['Seite 1', 300, 50],
+      ['Rechnungsnr.', 40, 70],
+      ['30064443', 150, 70]
+    ]).text.t,
+    '30064443'
+  );
+  assert.equal(read([['Due: Wed Oct 10, 2026', 40, 50]]).text.v, '10/10/2026');
+});
+test('valores sem cêntimos só com a moeda; rupias e libras não são euros', () => {
+  assert.equal(
+    read([
+      ['Total', 40, 50],
+      ['51.6 EUR', 200, 50]
+    ]).text.c,
+    '51,60'
+  );
+  assert.equal(read([['Total: € 600', 40, 50]]).text.c, '600,00');
+  assert.equal(
+    read([
+      ['Total', 40, 50],
+      ['600', 200, 50]
+    ]).text.c,
+    ''
+  );
+  for (const s of ['Rs 1939', '₹ 319.00', '£10', '$ 600'])
+    assert.equal(
+      read([
+        ['Total', 40, 50],
+        [s, 200, 50]
+      ]).text.c,
+      '',
+      s
+    );
+  assert.ok(
+    read([
+      ['Total', 40, 50],
+      ['319.00', 200, 50]
+    ]).notes.some((n) => n.includes('Não vi a moeda'))
+  );
+});
+test('um número solto ou parte do IBAN não passa por NIF', () => {
+  assert.equal(
+    read([
+      ['Inscrição', 40, 50],
+      ['502222220', 40, 65]
+    ]).text.n,
+    ''
+  );
+  assert.equal(read([['IBAN : FR76 10107 00245 00617052317 39', 40, 50]]).text.n, '');
+  assert.equal(read([['Contribuinte: 502222220', 40, 50]]).text.n, '502222220');
+});
